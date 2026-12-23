@@ -1,11 +1,11 @@
-# Two by Do
+# To by do
 
 A to-do list that stays small. Everything you have to do goes into one 2×2:
 
-|               | Important | Not important |
-| ------------- | --------- | ------------- |
-| **Due soon**  |           |               |
-| **Due later** |           |               |
+|           | Important | Not important |
+| --------- | --------- | ------------- |
+| **Soon**  |           |               |
+| **Later** |           |               |
 
 When it gets too full, clean it up one item at a time, or archive the whole thing and start again. Old matrices stay in the sidebar.
 

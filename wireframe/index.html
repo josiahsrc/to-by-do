@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Two by Do</title>
+<title>To by do</title>
 <style>
 :root {
   color-scheme: light dark;
@@ -46,6 +46,18 @@
   --chip: light-dark(oklch(0.74 0.006 275), var(--paper));
   --paper: oklch(0.885 0.004 275);
   --paper-ink: oklch(0.27 0.006 275);
+}
+
+@property --fade-top { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --fade-bottom { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes fade-top { from { --fade-top: 0px; } to { --fade-top: 36px; } }
+@keyframes fade-bottom { from { --fade-bottom: 36px; } to { --fade-bottom: 0px; } }
+.scroller {
+  overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; scroll-padding: 36px 0;
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--fade-top), #000 calc(100% - var(--fade-bottom)), transparent);
+  animation: fade-top linear both, fade-bottom linear both;
+  animation-timeline: scroll(self), scroll(self);
+  animation-range: 0px 48px, calc(100% - 48px) 100%;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -103,7 +115,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .lights i:nth-child(2) { background: #febc2e; }
 .lights i:nth-child(3) { background: #28c840; }
 .sidebar h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--ink-2); padding: 20px 10px 6px; }
-.past { overflow-y: auto; min-height: 0; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; flex: 1; }
+.past { min-height: 0; margin: 0 -8px; padding: 0 8px; flex: 1; }
 .row {
   display: grid; grid-template-columns: 22px 1fr; column-gap: 11px; align-items: center;
   width: 100%; text-align: left; padding: 7px 10px; border-radius: 11px;
@@ -143,7 +155,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
   transition: transform var(--bounce-ms) var(--bounce);
 }
 .pane.target { transform: scale(1.014); }
-.list { flex: 1; overflow-y: auto; padding: 8px; position: relative; scrollbar-width: none; }
+.list { flex: 1; min-height: 0; padding: 8px; position: relative; }
 
 .item {
   position: relative;
@@ -244,7 +256,7 @@ body.dragging .item:hover { background: none; }
 .card > * { transition: opacity 160ms; }
 .card.under > * { opacity: 0; }
 .card h3 { font: 600 21px/27px -apple-system, "SF Pro Display", system-ui, sans-serif; letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.card p { font-size: 14px; white-space: pre-wrap; overflow: hidden; min-height: 0; opacity: 0.84; }
+.card p { font-size: 14px; white-space: pre-wrap; min-height: 0; opacity: 0.84; }
 .card footer { font-size: 13px; opacity: 0.74; }
 .choices { display: flex; gap: 40px; padding-top: 44px; align-self: start; }
 .choice { display: grid; justify-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
@@ -273,7 +285,7 @@ body.dragging .item:hover { background: none; }
     <div class="lights" aria-hidden="true"><i></i><i></i><i></i></div>
     <div id="now"></div>
     <h2 id="pastTitle">Archive</h2>
-    <div class="past" id="past"></div>
+    <div class="past scroller" id="past"></div>
   </nav>
 
   <main class="main" id="main">
@@ -281,12 +293,12 @@ body.dragging .item:hover { background: none; }
       <span></span>
       <div class="axis x" data-col="0"><span>Important</span></div>
       <div class="axis x" data-col="1"><span>Not important</span></div>
-      <div class="axis y" data-line="0"><span>Due soon</span></div>
-      <section class="pane" data-q="0" aria-label="Important, due soon"></section>
-      <section class="pane" data-q="1" aria-label="Not important, due soon"></section>
-      <div class="axis y" data-line="1"><span>Due later</span></div>
-      <section class="pane" data-q="2" aria-label="Important, due later"></section>
-      <section class="pane" data-q="3" aria-label="Not important, due later"></section>
+      <div class="axis y" data-line="0"><span>Soon</span></div>
+      <section class="pane" data-q="0" aria-label="Important, soon"></section>
+      <section class="pane" data-q="1" aria-label="Not important, soon"></section>
+      <div class="axis y" data-line="1"><span>Later</span></div>
+      <section class="pane" data-q="2" aria-label="Important, later"></section>
+      <section class="pane" data-q="3" aria-label="Not important, later"></section>
     </div>
 
     <div class="bar" id="bar">
@@ -329,7 +341,7 @@ body.dragging .item:hover { background: none; }
 const $ = (id) => document.getElementById(id)
 const KEY = 'two-by-do-wireframe'
 const DAY = 86400000
-const PLACES = ['Important, due soon', 'Not important, due soon', 'Important, due later', 'Not important, due later']
+const PLACES = ['Important, soon', 'Not important, soon', 'Important, later', 'Not important, later']
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -382,6 +394,13 @@ function sample() {
         make(3, 'Look into a standing desk'),
         make(3, 'Rename the old photo folders'),
         make(3, 'Learn one good card trick'),
+        make(3, 'Find a lamp for the hallway'),
+        make(3, 'Clear out the downloads folder'),
+        make(3, 'Try the ramen place by the station'),
+        make(3, 'Sort the box of old chargers'),
+        make(3, 'Watch the talk everyone keeps sending'),
+        make(3, 'Pick a new desktop wallpaper'),
+        make(3, 'Learn to sharpen kitchen knives'),
       ],
     },
     archive: [
@@ -441,7 +460,7 @@ function change(fn) {
 
 function buildPanes() {
   panes.forEach((pane, q) => {
-    pane.innerHTML = `<div class="list"><label class="add"><svg viewBox="0 0 18 18"><path d="M9 4.5v9M4.5 9h9"/></svg><input placeholder="Add" aria-label="Add to ${PLACES[q]}" autocomplete="off" spellcheck="true"></label></div>`
+    pane.innerHTML = `<div class="list scroller"><label class="add"><svg viewBox="0 0 18 18"><path d="M9 4.5v9M4.5 9h9"/></svg><input placeholder="Add" aria-label="Add to ${PLACES[q]}" autocomplete="off" spellcheck="true"></label></div>`
     const list = pane.firstElementChild
     lists[q] = list
     const input = list.querySelector('input')
@@ -789,9 +808,10 @@ function aim(d) {
   })
   const list = lists[q]
   const box = list.getBoundingClientRect()
-  const edge = 28
-  if (d.py < box.top + edge) list.scrollTop -= 6
-  else if (d.py > box.bottom - edge) list.scrollTop += 6
+  const edge = 44
+  const up = clamp((box.top + edge - d.py) / edge, 0, 1)
+  const down = clamp((d.py - box.bottom + edge) / edge, 0, 1)
+  if (up || down) list.scrollTop += (down * down - up * up) * 14
   if (d.q !== q) {
     d.q = q
     d.ghost.dataset.q = q
@@ -938,7 +958,7 @@ function drawDeck() {
       card = document.createElement('article')
       card.className = 'card paper'
       card.dataset.q = it.q
-      card.innerHTML = `<h3></h3><p></p><footer>${PLACES[it.q]}</footer>`
+      card.innerHTML = `<h3></h3><p class="scroller"></p><footer>${PLACES[it.q]}</footer>`
       card.querySelector('h3').textContent = it.title
       card.querySelector('p').textContent = it.notes
       card.style.transform = rest(depth + 1)
