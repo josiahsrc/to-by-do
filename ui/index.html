@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To by do</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="window" id="window">
+  <nav class="sidebar" data-tauri-drag-region aria-label="Matrices">
+    <div class="lights" data-tauri-drag-region></div>
+    <div id="now"></div>
+    <h2 id="pastTitle">Archive</h2>
+    <div class="past scroller" id="past"></div>
+  </nav>
+
+  <main class="main" id="main">
+    <div class="board" id="board">
+      <div data-tauri-drag-region></div>
+      <div class="axis x" data-col="0" data-tauri-drag-region>Important</div>
+      <div class="axis x" data-col="1" data-tauri-drag-region>Not important</div>
+      <div class="axis y" data-line="0"><span>Due soon</span></div>
+      <section class="pane" data-q="0" aria-label="Important, due soon"></section>
+      <section class="pane" data-q="1" aria-label="Not important, due soon"></section>
+      <div class="axis y" data-line="1"><span>Due later</span></div>
+      <section class="pane" data-q="2" aria-label="Important, due later"></section>
+      <section class="pane" data-q="3" aria-label="Not important, due later"></section>
+    </div>
+
+    <div class="bar" id="bar" data-tauri-drag-region>
+      <div class="say" id="say" role="status"></div>
+      <div class="actions">
+        <button class="pill" id="cleanUp" title="Go through every item and keep it or remove it">
+          <svg viewBox="0 0 16 16"><rect x="4.7" y="2" width="8.6" height="10" rx="2" transform="rotate(8 9 7)"/><path d="M3.6 5.2 2.5 5.5a1.4 1.4 0 0 0-1 1.7l1.5 5.6a1.4 1.4 0 0 0 1.7 1l3-.8"/></svg>
+          Clean up
+        </button>
+        <button class="pill" id="archive" title="Put this matrix away and start an empty one">
+          <svg viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1.1"/><path d="M3 6v5.8A1.6 1.6 0 0 0 4.6 13.4h6.8a1.6 1.6 0 0 0 1.6-1.6V6M6.5 8.8h3"/></svg>
+          Archive
+        </button>
+      </div>
+    </div>
+
+    <div class="sift" id="sift" tabindex="-1" role="dialog" aria-label="Clean up">
+      <div class="count" id="count"></div>
+      <div class="deck" id="deck"></div>
+      <div class="choices">
+        <button class="choice" id="no" title="Left arrow">
+          <span><svg viewBox="0 0 20 20"><path d="M16 10H4M9 5l-5 5 5 5"/></svg></span>Remove
+        </button>
+        <button class="choice" id="yes" title="Right arrow">
+          <span><svg viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span>Keep
+        </button>
+      </div>
+      <button class="pill close" id="stop" title="Esc">Done</button>
+    </div>
+  </main>
+</div>
+
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
