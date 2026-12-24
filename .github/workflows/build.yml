@@ -45,6 +45,24 @@ jobs:
             .github/release.sh notes "$commit" >>"$GITHUB_STEP_SUMMARY"
           fi
 
+  interface:
+    name: Test the interface
+    needs: plan
+    if: github.event_name == 'pull_request' || needs.plan.outputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PLAYWRIGHT_HOME: ${{ github.workspace }}/../playwright
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.commit }}
+          persist-credentials: false
+      - run: |
+          npm install --prefix "$PLAYWRIGHT_HOME" playwright@1.66.1
+          npx --prefix "$PLAYWRIGHT_HOME" playwright install --with-deps chromium-headless-shell webkit
+          node --test tests/ui.test.mjs
+
   build:
     name: Build for ${{ matrix.name }}
     needs: plan
@@ -143,7 +161,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb openbox xdotool wmctrl imagemagick dbus-x11 ./To-by-do-linux.deb
+          sudo apt-get install -y xvfb openbox xdotool wmctrl xclip imagemagick dbus-x11 ./To-by-do-linux.deb
           chmod +x To-by-do-linux.AppImage
           for app in ./To-by-do-linux.AppImage to-by-do; do
             xvfb-run -a -s '-screen 0 1280x900x24' dbus-run-session .github/smoke-linux.sh "${{ matrix.os }}-${app##*[./]}" "$app"
@@ -156,7 +174,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [plan, build, try]
+    needs: [plan, interface, build, try]
     if: github.event_name == 'push' && needs.plan.outputs.version != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -15,6 +15,7 @@
 <p align="center"><sub>Free and open source. The Mac app needs macOS 15 or later. <a href="https://github.com/josiahsrc/to-by-do/releases">Other versions</a></sub></p>
 
 - **Four boxes.** Everything is important or not, due soon or later. Drag to change your mind.
+- **Notes.** Bullets, sublists, checkboxes and pictures inside any item.
 - **Clean up.** One card at a time: ← removes it, → keeps it.
 - **Archive.** Put the whole list in the sidebar and start an empty one.
 - **Undo.** ⌘Z takes back any of it until you quit.
@@ -48,6 +49,16 @@ On Windows and Linux, use Ctrl in place of ⌘ and Alt in place of ⌥.
 | Return, Space, Delete | Open, check off or delete the focused item |
 | ⌥ and an arrow | Move the focused item to another box |
 
+In an item's notes:
+
+| Type | To get |
+| ---- | ------ |
+| `-` and a space | A bullet |
+| `[]` and a space | A checkbox |
+| Tab, ⇧Tab | A sublist, or back out |
+| ⌘B, ⌘I | Bold, italic |
+| Paste or drop a picture | The picture |
+
 Paste several lines into **Add** to make one item per line. On Windows and Linux, closing the window also quits the app.
 
 </details>
@@ -64,7 +75,7 @@ Changes save on their own to `matrices.json`, in this folder:
 | Windows | `%APPDATA%\com.josiahsaunders.tobydo` |
 | Linux | `~/.local/share/com.josiahsaunders.tobydo` |
 
-`matrices.backup.json` beside it is a copy from the last time the app opened.
+`matrices.backup.json` beside it is a copy from the last time the app opened. Pictures are in the `images` folder.
 
 </details>
 
@@ -83,6 +94,7 @@ npx @tauri-apps/cli@2 build
 
 - `ui/`: the interface, in plain HTML, CSS and JavaScript with no build step
 - `src-tauri/`: the Rust app, meaning the window, the menus and saving to disk. Run `cargo test` there for the storage tests.
+- `tests/`: checks for the interface, in Chrome's and Safari's engines
 - `wireframe/index.html`: the same interface in a browser with sample tasks
 - `media/source/`: how the video is made
 
