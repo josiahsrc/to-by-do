@@ -19,6 +19,7 @@ public class U {
 $env:TO_BY_DO_DATA_DIR = "$PWD\data"
 New-Item -ItemType Directory -Force shots | Out-Null
 $script:n = 0
+$script:my = 81
 function Shot($name) {
   $script:n++
   $a = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -38,12 +39,12 @@ Shot start
 [U]::Click(140, 500); Shot clicked
 [U]::Combo(0x11, 0x4E); Shot ctrlN-after-click
 [System.Windows.Forms.SendKeys]::SendWait('afterclick{ENTER}{ESC}'); Start-Sleep 1; Shot typed2
-[U]::Click(24, 41); Shot filemenu
+[U]::Click(24, $script:my); Shot filemenu
 [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}'); Start-Sleep 1; Shot menu-new
 [System.Windows.Forms.SendKeys]::SendWait('viamenu{ENTER}{ESC}'); Start-Sleep 1; Shot typed3
 [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep 1; Shot ctrlZ
-[U]::Click(430, 157); Shot opened
-[System.Windows.Forms.SendKeys]::SendWait('^aNew title^a^c{ENTER}^v'); [U]::Combo(0x11, 0x0D); Start-Sleep 1; Shot edited
+[U]::Click(430, $($script:my + 116)); Shot opened
+foreach ($k in '^a', 'New title', '^a', '^c', '{ENTER}', '^v') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }; [U]::Combo(0x11, 0x0D); Start-Sleep 1; Shot edited
 [System.Windows.Forms.SendKeys]::SendWait('{DEL}'); Start-Sleep 1; Shot deleted
 [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep 1; Shot restored
 [System.Windows.Forms.SendKeys]::SendWait('^y'); Start-Sleep 1; Shot redone
@@ -52,14 +53,14 @@ Shot start
 [System.Windows.Forms.SendKeys]::SendWait('^+a'); Start-Sleep 2; Shot archived
 [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep 2; Shot unarchived
 [System.Windows.Forms.SendKeys]::SendWait('{F5}^r'); Start-Sleep 3; Shot reload-keys
-[U]::Click(94, 41); [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}'); Start-Sleep 1; Shot about
+[U]::Click(94, $script:my); [System.Windows.Forms.SendKeys]::SendWait('{DOWN}{ENTER}'); Start-Sleep 1; Shot about
 [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 1
 Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize AppsUseLightTheme 0
 Start-Sleep 2; Shot dark-live
 [System.Windows.Forms.SendKeys]::SendWait('^w'); Start-Sleep 3
 "ctrlW quit: $($app.HasExited)"
 $app = Start-Process $exe -PassThru; Start-Sleep 8; Shot dark-start
-[U]::Click(24, 41); Shot dark-menu; [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}')
+[U]::Click(24, $script:my); Shot dark-menu; [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}')
 $p2 = Start-Process $exe -PassThru; "second exited: $($p2.WaitForExit(15000))"
 [System.Windows.Forms.SendKeys]::SendWait('^q'); Start-Sleep 3; "ctrlQ quit: $($app.HasExited)"
 $app = Start-Process $exe -PassThru; Start-Sleep 6; $app.CloseMainWindow(); Start-Sleep 3; "X quit: $($app.HasExited)"; Shot end
