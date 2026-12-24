@@ -73,7 +73,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &item("clean", "Clean Up", "Cmd+K")?,
                     &item("archive", "Archive", "Cmd+Shift+A")?,
                     &line()?,
-                    &PredefinedMenuItem::close_window(app, None)?,
+                    &item("close", "Close", "Cmd+W")?,
                 ],
             )?,
             &Submenu::with_items(
@@ -112,8 +112,11 @@ fn main() {
                 .build(),
         )
         .menu(menu)
-        .on_menu_event(|app, event| {
-            let _ = app.emit("command", event.id().as_ref());
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "close" => app.exit(0),
+            id => {
+                let _ = app.emit("command", id);
+            }
         })
         .setup(|app| {
             let files = Files::new(&data_dir(app.handle())?)?;

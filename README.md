@@ -31,6 +31,7 @@ cp -R "src-tauri/target/release/bundle/macos/To by do.app" /Applications/
 | ⌘K | Clean up |
 | ⇧⌘A | Archive |
 | ⌘Z, ⇧⌘Z | Undo, redo |
+| ⌘W, ⌘Q | Quit |
 | ↑ ↓ | Move between items, once one is focused |
 | Return, Space, Delete | Open, check off or delete the focused item |
 | ⌥ and an arrow | Move the focused item to another box |
