@@ -208,8 +208,9 @@ body.dragging, body.dragging * { cursor: grabbing !important; }
 body.dragging .item:hover { background: none; }
 
 .add { cursor: text; display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; padding: 6px 10px 6px 9px; align-items: center; border-radius: 11px; color: color-mix(in oklch, var(--ink) 62%, transparent); }
-.add svg { width: 18px; height: 18px; stroke-width: 1.5; transition: transform var(--bounce-ms) var(--bounce); }
-.add:focus-within svg { transform: rotate(90deg); }
+.add svg { width: 18px; height: 18px; stroke-width: 1.5; }
+.add:focus-within svg { animation: teeter 360ms ease-out; }
+@keyframes teeter { 25% { transform: rotate(10deg); } 55% { transform: rotate(-6deg); } 80% { transform: rotate(2deg); } }
 .add input { all: unset; width: 100%; color: var(--ink); cursor: text; user-select: text; -webkit-user-select: text; }
 .add input::placeholder { color: color-mix(in oklch, var(--ink) 62%, transparent); }
 .readonly .add { display: none; }
@@ -264,4 +265,5 @@ body.dragging .item:hover { background: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 1ms !important; transition-delay: 0s !important; }
+  .add:focus-within svg { animation: none; }
 }
