@@ -7,6 +7,7 @@ function diskStore({ core, event }) {
     save(doc) {
       core.invoke('save', { revision: performance.timeOrigin + performance.now(), doc }).catch((reason) => failed(reason))
     },
+    quit() { core.invoke('quit') },
     async connect(app) {
       failed = app.failed
       event.listen('command', (e) => app.command(e.payload))

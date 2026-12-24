@@ -790,7 +790,8 @@ function closeSift() {
 addEventListener('pointerdown', (e) => { if (openId && !e.target.closest(`[data-id="${openId}"]`)) close() })
 addEventListener('keydown', (e) => {
   if (!store.menu && command(e) && e.key.toLowerCase() === 'z' && !typing()) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
-  if (!mac && e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); COMMANDS.redo(); return }
+  const shortcut = store.menu && !mac && e.ctrlKey && !e.altKey && SHORTCUTS[(e.shiftKey ? 'shift+' : '') + e.key.toLowerCase()]
+  if (shortcut) { e.preventDefault(); COMMANDS[shortcut](); return }
   if (sift) {
     if (e.key === 'ArrowLeft') { e.preventDefault(); decide(-1) }
     if (e.key === 'ArrowRight') { e.preventDefault(); decide(1) }
@@ -827,7 +828,9 @@ const COMMANDS = {
   new: () => { if (sift) closeSift(); show(null); close(); lists[0].querySelector('input').focus() },
   clean: () => { if (!sift) { show(null); startSift() } },
   archive: () => { if (sift) closeSift(); show(null); archive() },
+  quit: () => store.quit(),
 }
+const SHORTCUTS = { n: 'new', k: 'clean', 'shift+a': 'archive', z: 'undo', 'shift+z': 'redo', y: 'redo', w: 'quit', q: 'quit' }
 
 buildPanes()
 store.connect({

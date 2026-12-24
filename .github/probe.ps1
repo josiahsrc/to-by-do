@@ -43,7 +43,7 @@ Shot start
 [System.Windows.Forms.SendKeys]::SendWait('viamenu{ENTER}{ESC}'); Start-Sleep 1; Shot typed3
 [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep 1; Shot ctrlZ
 [U]::Click(430, 157); Shot opened
-[System.Windows.Forms.SendKeys]::SendWait('^aNew title^a^c{ENTER}^v^{ENTER}'); Start-Sleep 1; Shot edited
+[System.Windows.Forms.SendKeys]::SendWait('^aNew title^a^c{ENTER}^v'); [U]::Combo(0x11, 0x0D); Start-Sleep 1; Shot edited
 [System.Windows.Forms.SendKeys]::SendWait('{DEL}'); Start-Sleep 1; Shot deleted
 [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep 1; Shot restored
 [System.Windows.Forms.SendKeys]::SendWait('^y'); Start-Sleep 1; Shot redone

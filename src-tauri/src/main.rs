@@ -27,6 +27,11 @@ fn ready(app: AppHandle) {
     reveal(&app);
 }
 
+#[tauri::command]
+fn quit(app: AppHandle) {
+    app.exit(0);
+}
+
 fn reveal(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -162,7 +167,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![load, save, ready])
+        .invoke_handler(tauri::generate_handler![load, save, ready, quit])
         .build(tauri::generate_context!())
         .expect("To by do could not start")
         .run(|app, event| match event {
