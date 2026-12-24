@@ -14,6 +14,7 @@ function Keys($keys) {
   [System.Windows.Forms.SendKeys]::SendWait($keys)
   Start-Sleep 2
 }
+function Saved($title) { Select-String -Quiet $title data\matrices.json }
 function Check($ok, $problem) {
   if (-not $ok) { Shot 'failed'; throw $problem }
 }
@@ -24,9 +25,13 @@ $app = Start-Process $exe -PassThru
 Start-Sleep 15
 Shot 'open'
 
-Keys '^n'
-Keys 'Typed in the smoke test{ENTER}{ESC}'
-Check (Select-String -Quiet 'Typed in the smoke test' data\matrices.json) 'Ctrl+N and typing did not save an item'
+foreach ($title in 'Typed in the smoke test', 'Undone in the smoke test') {
+  Keys '^n'
+  Keys ($title + '{ENTER}{ESC}')
+  Check (Saved $title) 'Ctrl+N and typing did not save an item'
+}
+Keys '^z'
+Check ((Saved 'Typed in the smoke test') -and -not (Saved 'Undone in the smoke test')) 'Ctrl+Z did not undo exactly one step'
 Keys '^k'
 Shot 'clean-up'
 Keys '{ESC}'
@@ -35,4 +40,4 @@ $second = Start-Process $exe -PassThru
 Check ($second.WaitForExit(20000)) 'Opening the app twice left two copies running'
 $app.CloseMainWindow() | Out-Null
 Check ($app.WaitForExit(20000)) 'Closing the window did not quit the app'
-Check (Select-String -Quiet 'Typed in the smoke test' data\matrices.json) 'The item was lost on closing'
+Check (Saved 'Typed in the smoke test') 'The item was lost on closing'

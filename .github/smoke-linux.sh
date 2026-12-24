@@ -17,11 +17,16 @@ timeout 60 xdotool search --sync --onlyvisible --name '^To by do$' >/dev/null
 sleep 5
 shot open
 
-xdotool key ctrl+n
-xdotool type --delay 40 'Typed in the smoke test'
-xdotool key Return Escape
+for title in 'Typed in the smoke test' 'Undone in the smoke test'; do
+  xdotool key ctrl+n
+  xdotool type --delay 40 "$title"
+  xdotool key Return Escape
+  sleep 2
+  saved "$title" || { shot failed; echo '::error::Ctrl+N and typing did not save an item'; exit 1; }
+done
+xdotool key ctrl+z
 sleep 2
-saved 'Typed in the smoke test' || { shot failed; echo '::error::Ctrl+N and typing did not save an item'; exit 1; }
+saved 'Typed in the smoke test' && ! saved 'Undone in the smoke test' || { shot failed; echo '::error::Ctrl+Z did not undo exactly one step'; exit 1; }
 xdotool key ctrl+k
 sleep 2
 shot clean-up

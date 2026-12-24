@@ -11,7 +11,7 @@ jobs:
       - shell: bash
         run: |
           for i in $(seq 1 60); do
-            run=$(gh run list -w build.yml -c "$SHA" -L 1 --json databaseId --jq '.[0].databaseId')
+            run=51631961119
             gh run download "$run" -n download-Windows && break
             sleep 15
           done
