@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>To by do video</title>
+<link rel="stylesheet" href="../../ui/style.css">
+<style>
+@font-face { font-family: Punch; src: url(BricolageGrotesque.ttf); font-weight: 200 800; font-stretch: 75% 100%; }
+:root { --black: #17171c; --yellow: #ffd63a; --pink: #ff9fb2; --blue: #86c5ff; }
+body { width: 1920px; height: 1280px; position: relative; background: var(--yellow); }
+#stage, #stage > * { position: absolute; left: 0; top: 0; }
+#stage { width: 1920px; height: 1280px; overflow: hidden; pointer-events: none; }
+.flood { width: 1920px; height: 1280px; }
+.app { width: 800px; height: 520px; transform-origin: 0 0; border-radius: 18px; overflow: hidden; pointer-events: auto; background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.3), 0 16px 34px rgb(0 0 0 / 0.22); }
+.app iframe { width: 800px; height: 520px; border: 0; display: block; }
+.app .dots { position: absolute; left: 24px; top: 22px; display: flex; gap: 9px; pointer-events: none; }
+.app .dots i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 0.5px rgb(0 0 0 / 0.16); }
+.word { font: 800 170px/1 Punch; font-variation-settings: "opsz" 96; letter-spacing: -0.035em; color: var(--black); white-space: pre; }
+.word span { display: inline-block; transform-origin: 50% 90%; }
+.arrow { width: 1920px; height: 1280px; overflow: visible; stroke: var(--black); stroke-width: 18; }
+.task { transform-origin: 0 0; transition: none; box-shadow: 0 1px 2px rgb(0 0 0 / 0.16), 0 5px 12px rgb(0 0 0 / 0.17); }
+.task .title { white-space: nowrap; }
+.tile { border-radius: 24px; }
+.case { border-radius: 92px; background: #25242a; box-shadow: 0 18px 44px rgb(0 0 0 / 0.28); }
+#tick { width: 1920px; height: 1280px; stroke: #35270d; stroke-width: 17; }
+#cursor { width: 66px; height: 66px; overflow: visible; stroke: none; filter: drop-shadow(0 4px 5px rgb(0 0 0 / 0.32)); }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script src="stage.js"></script>
+</body>
+</html>
