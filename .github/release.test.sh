@@ -24,7 +24,11 @@ case $2 in
 esac
 END
 chmod +x "$box/bin/gh"
-for name in mac.dmg windows.exe linux.AppImage linux.deb; do echo x >"$box/files/To-by-do-$name"; done
+export GITHUB_REPOSITORY=someone/to-by-do
+for name in mac.dmg mac.app.tar.gz windows.exe linux.AppImage linux.deb; do
+  echo x >"$box/files/To-by-do-$name"
+  [ $name = mac.dmg ] || printf 'signed %s' "$name" >"$box/files/To-by-do-$name.sig"
+done
 
 git init -q --bare "$box/remote"
 git clone -q "$box/remote" "$box/josiah" 2>/dev/null
@@ -55,6 +59,9 @@ released() {
   is "$1 is public" "$(cat "$GH_STATE/v$1")" false
   is "$1 is in the tagged code" "$(remote show "v$1:src-tauri/Cargo.toml" | grep -c "^version = \"$1\"")" 1
   is "$1 is in the tagged lock file" "$(remote show "v$1:src-tauri/Cargo.lock" | tail -n 1)" "version = \"$1\""
+  is "$1 is offered to every system" "$(jq -r '[.version, (.platforms | length)] | join(" ")' "$box/files/latest.json")" "$1 5"
+  is "$1 has the right Windows update" "$(jq -r '.platforms["windows-x86_64"] | .url + " " + .signature' "$box/files/latest.json")" \
+    "https://github.com/someone/to-by-do/releases/download/v$1/To-by-do-windows.exe signed windows.exe"
   is "$1 is on main" "$(remote show main:src-tauri/Cargo.toml | grep '^version')" "version = \"$1\""
 }
 

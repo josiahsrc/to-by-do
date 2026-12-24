@@ -869,6 +869,7 @@ addEventListener('keydown', (e) => {
 })
 $('archive').addEventListener('click', archive)
 $('cleanUp').addEventListener('click', startSift)
+$('update').addEventListener('click', update)
 $('stop').addEventListener('click', closeSift)
 $('no').addEventListener('click', () => decide(-1))
 $('yes').addEventListener('click', () => decide(1))
@@ -887,6 +888,33 @@ function start(saved) {
   hush()
   render({ still: true })
   tidy()
+}
+
+function newer(version) {
+  const fresh = $('update').hidden
+  $('update').hidden = false
+  if (updating) return
+  $('update').querySelector('b').textContent = `Update to ${version}`
+  $('update').querySelector('small').textContent = 'Click to restart'
+  if (fresh) pop($('update'))
+}
+let updating = false
+async function update() {
+  if (updating) return
+  updating = true
+  if (sift) closeSift()
+  close()
+  const label = $('update').querySelector('small')
+  $('update').classList.add('busy')
+  label.textContent = 'Updating\u2026'
+  try {
+    await store.update()
+  } catch (reason) {
+    updating = false
+    $('update').classList.remove('busy')
+    label.textContent = 'Click to try again'
+    say(`The update did not work: ${String(reason).replace(/[<&]/g, '')}`)
+  }
 }
 
 const typing = () => {
@@ -908,4 +936,5 @@ store.connect({
   start,
   command: (name) => COMMANDS[name]?.(),
   failed: (reason) => say(`Not saved: ${reason}`),
+  newer,
 })

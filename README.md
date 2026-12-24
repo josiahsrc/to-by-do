@@ -20,7 +20,7 @@
 - **Archive.** Put the whole list in the sidebar and start an empty one.
 - **Undo.** ⌘Z takes back any of it until you quit.
 
-Your lists stay on your computer. There is no account.
+Your lists stay on your computer. There is no account. When a new version is out, a button appears at the bottom left; click it to update.
 
 ## Opening it the first time
 

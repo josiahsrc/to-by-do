@@ -2,6 +2,7 @@
 
 mod images;
 mod store;
+mod updates;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -155,6 +156,7 @@ fn main() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .register_uri_scheme_protocol("note", |context, request| {
             let name = request.uri().path().trim_start_matches('/');
             match context.app_handle().state::<Images>().read(name) {
@@ -184,6 +186,8 @@ fn main() {
             app.manage(Writer::start(files, move |error| {
                 let _ = handle.emit("save-failed", error);
             }));
+            app.manage(updates::Newer::default());
+            updates::watch(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -194,7 +198,15 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![load, save, add_image, ready, quit])
+        .invoke_handler(tauri::generate_handler![
+            load,
+            save,
+            add_image,
+            ready,
+            quit,
+            updates::newer_version,
+            updates::update
+        ])
         .build(tauri::generate_context!())
         .expect("To by do could not start")
         .run(|app, event| match event {

@@ -8,6 +8,7 @@ function diskStore({ core, event }) {
       core.invoke('save', { revision: performance.timeOrigin + performance.now(), doc }).catch((reason) => failed(reason))
     },
     quit() { core.invoke('quit') },
+    update: () => core.invoke('update'),
     async addImage(file) { return core.invoke('add_image', new Uint8Array(await file.arrayBuffer())) },
     image: (name) => core.convertFileSrc(name, 'note'),
     async connect(app) {
@@ -21,6 +22,9 @@ function diskStore({ core, event }) {
         app.failed(reason)
       }
       core.invoke('ready')
+      event.listen('newer-version', (e) => app.newer(e.payload))
+      const version = await core.invoke('newer_version')
+      if (version) app.newer(version)
     },
   }
 }
