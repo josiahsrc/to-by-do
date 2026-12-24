@@ -7,7 +7,7 @@
     "withGlobalTauri": true,
     "macOSPrivateApi": true,
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' note: http://note.localhost"
     },
     "windows": [
       {
@@ -20,6 +20,7 @@
         "center": true,
         "preventOverflow": { "width": 0, "height": 40 },
         "visible": false,
+        "dragDropEnabled": false,
         "browserAcceleratorKeys": false
       }
     ]

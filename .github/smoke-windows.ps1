@@ -32,12 +32,33 @@ foreach ($title in 'Typed in the smoke test', 'Undone in the smoke test') {
 }
 Keys '^z'
 Check ((Saved 'Typed in the smoke test') -and -not (Saved 'Undone in the smoke test')) 'Ctrl+Z did not undo exactly one step'
+
+Keys '^n'
+Keys 'Notes in the smoke test{ENTER}'
+Keys '+{TAB}'
+Keys '{ENTER}'
+Keys '{ENTER}'
+Keys '- one{ENTER}'
+Keys '{TAB}'
+Keys 'two'
+$picture = New-Object System.Drawing.Bitmap 300, 120
+[System.Drawing.Graphics]::FromImage($picture).Clear([System.Drawing.Color]::SkyBlue)
+[System.Windows.Forms.Clipboard]::SetImage($picture)
+Keys '^v'
+Shot 'notes'
+Check (Select-String -Quiet -- '- one\\n  - two\\n!\[\]\(\d+-0\.png\)' data\matrices.json) 'The list or the picture was not saved'
+Check (Test-Path data\images\*.png) 'The picture is not on disk'
+Keys '{ESC}'
+
 Keys '^k'
 Shot 'clean-up'
 Keys '{ESC}'
 
 $second = Start-Process $exe -PassThru
 Check ($second.WaitForExit(20000)) 'Opening the app twice left two copies running'
+Keys '^n'
+Keys 'Still being typed'
 $app.CloseMainWindow() | Out-Null
 Check ($app.WaitForExit(20000)) 'Closing the window did not quit the app'
 Check (Saved 'Typed in the smoke test') 'The item was lost on closing'
+Check (Saved 'Still being typed') 'Closing the window lost what was being typed'

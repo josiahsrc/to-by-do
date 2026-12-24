@@ -1,11 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod images;
 mod store;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
 
+use images::Images;
 use store::{Doc, Files, Writer};
+use tauri::http::{Response, header::CONTENT_TYPE};
+use tauri::ipc::{InvokeBody, Request};
 use tauri::menu::{AboutMetadata, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WindowEvent};
 use tauri_plugin_window_state::StateFlags;
@@ -20,6 +24,14 @@ fn load(saved: State<Saved>) -> Result<Option<Doc>, String> {
 #[tauri::command]
 fn save(writer: State<Writer>, revision: f64, doc: Doc) -> Result<(), String> {
     writer.save(revision, doc)
+}
+
+#[tauri::command]
+fn add_image(images: State<Images>, request: Request) -> Result<String, String> {
+    match request.body() {
+        InvokeBody::Raw(bytes) => images.add(bytes).map_err(|e| e.to_string()),
+        InvokeBody::Json(_) => Err("expected the bytes of an image".into()),
+    }
 }
 
 #[tauri::command]
@@ -143,6 +155,14 @@ fn main() {
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
                 .build(),
         )
+        .register_uri_scheme_protocol("note", |context, request| {
+            let name = request.uri().path().trim_start_matches('/');
+            match context.app_handle().state::<Images>().read(name) {
+                Some((mime, bytes)) => Response::builder().header(CONTENT_TYPE, mime).body(bytes),
+                None => Response::builder().status(404).body(Vec::new()),
+            }
+            .unwrap_or_default()
+        })
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "close" | "quit" => app.exit(0),
@@ -151,8 +171,15 @@ fn main() {
             }
         })
         .setup(|app| {
-            let files = Files::new(&data_dir(app.handle())?)?;
-            app.manage(Saved(Mutex::new(files.load().map_err(|e| e.to_string()))));
+            let dir = data_dir(app.handle())?;
+            let files = Files::new(&dir)?;
+            let images = Images::new(&dir);
+            let saved = files.load().map_err(|e| e.to_string());
+            if saved.is_ok() {
+                let _ = images.sweep();
+            }
+            app.manage(images);
+            app.manage(Saved(Mutex::new(saved)));
             let handle = app.handle().clone();
             app.manage(Writer::start(files, move |error| {
                 let _ = handle.emit("save-failed", error);
@@ -167,7 +194,7 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![load, save, ready, quit])
+        .invoke_handler(tauri::generate_handler![load, save, add_image, ready, quit])
         .build(tauri::generate_context!())
         .expect("To by do could not start")
         .run(|app, event| match event {

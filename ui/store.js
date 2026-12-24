@@ -8,6 +8,8 @@ function diskStore({ core, event }) {
       core.invoke('save', { revision: performance.timeOrigin + performance.now(), doc }).catch((reason) => failed(reason))
     },
     quit() { core.invoke('quit') },
+    async addImage(file) { return core.invoke('add_image', new Uint8Array(await file.arrayBuffer())) },
+    image: (name) => core.convertFileSrc(name, 'note'),
     async connect(app) {
       failed = app.failed
       event.listen('command', (e) => app.command(e.payload))
@@ -28,6 +30,13 @@ function pageStore() {
   return {
     menu: false,
     save(doc) { localStorage.setItem(key, JSON.stringify(doc)) },
+    addImage: (file) => new Promise((done, fail) => {
+      const reader = new FileReader()
+      reader.onload = () => done(reader.result)
+      reader.onerror = fail
+      reader.readAsDataURL(file)
+    }),
+    image: (source) => source,
     connect(app) {
       addEventListener('message', ({ data }) => {
         if (data.theme) document.documentElement.dataset.theme = data.theme

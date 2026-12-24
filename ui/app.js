@@ -38,6 +38,7 @@ let doc = blank()
 let viewing = null
 let openId = null
 let openSnapshot = null
+let pen = null
 let undoStack = []
 let redoStack = []
 let sift = null
@@ -176,6 +177,13 @@ function yieldTo(q) {
 }
 function tally(q) {
   const list = lists[q]
+  const opened = list.querySelector('.item.open')
+  panes[q].classList.toggle('tall', !!opened && opened.offsetHeight > list.clientHeight - 16)
+  if (opened) {
+    const foot = opened.querySelector('.foot')
+    const under = opened.querySelector('.notes').getBoundingClientRect().bottom - foot.getBoundingClientRect().top
+    foot.style.setProperty('--under', clamp(under / 36, 0, 1).toFixed(2))
+  }
   const top = list.scrollTop
   const left = Math.max(0, list.scrollHeight - list.clientHeight - top)
   const from = top + Math.min(30, Math.max(0, top))
@@ -209,6 +217,14 @@ function addItems(q, text) {
   setTimeout(() => add.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
 }
 
+const TOOLS = [
+  ['bullet', 'Bulleted list: type - and a space', '<circle cx="2.6" cy="4.5" r="0.6"/><circle cx="2.6" cy="11.5" r="0.6"/><path d="M6.5 4.5h7.5M6.5 11.5h7.5"/>'],
+  ['todo', 'Checkbox: type [] and a space', '<rect x="2.2" y="2.2" width="11.6" height="11.6" rx="3"/><path d="m5.2 8.2 2 2 3.7-4.2"/>'],
+  ['bold', `Bold: ${mac ? '\u2318B' : 'Ctrl+B'}`, '<path d="M4.8 3h3.8a2.45 2.45 0 0 1 0 4.9H4.8zM4.8 7.9h4.5a2.55 2.55 0 0 1 0 5.1H4.8z"/>'],
+  ['italic', `Italic: ${mac ? '\u2318I' : 'Ctrl+I'}`, '<path d="M6.8 3h4.4M4.8 13h4.4M9.2 3 6.8 13"/>'],
+  ['image', 'Image: choose one, or paste it', '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.2"/><circle cx="5.4" cy="6.2" r="1"/><path d="m2.4 11.6 3-2.6 2 1.7 3.2-3.2 3.4 3.3"/>'],
+].map(([name, title, art]) => `<button data-do="${name}" title="${title}" aria-label="${title}"><svg viewBox="0 0 16 16">${art}</svg></button>`).join('')
+
 function buildItem(it) {
   const el = document.createElement('div')
   el.className = 'item'
@@ -217,21 +233,30 @@ function buildItem(it) {
   sizes.observe(el)
   el.innerHTML = `
     <button class="check" role="checkbox" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M1.8 5.4 4 7.6l4.2-5"/></svg></button>
-    <div><div class="title"></div><div class="fold"><div><div class="notes" data-hint="Add details"></div><div class="foot"><button>Delete</button></div></div></div></div>
+    <div><div class="title"></div><div class="fold"><div><div class="notes" data-hint="Add details"></div><div class="foot"><div class="tools">${TOOLS}</div><button class="drop">Delete</button></div></div></div></div>
     <span class="mark"><svg viewBox="0 0 12 9"><path d="M1 1.5h10M1 4.5h10M1 7.5h6"/></svg></span>`
   const title = el.querySelector('.title')
   const notes = el.querySelector('.notes')
   el.querySelector('.check').addEventListener('click', (e) => { e.stopPropagation(); toggle(it.id) })
-  el.querySelector('.foot button').addEventListener('click', (e) => { e.stopPropagation(); viewing ? copyToCurrent(it.id) : remove(it.id) })
+  el.querySelector('.drop').addEventListener('click', (e) => { e.stopPropagation(); viewing ? copyToCurrent(it.id) : remove(it.id) })
   el.addEventListener('pointerdown', (e) => startDrag(e, it.id, el))
   el.addEventListener('click', (e) => { if (openId !== it.id && !el.dataset.dragged) open(it.id, e) })
-  el.addEventListener('keydown', (e) => itemKey(e, it.id, el, title, notes))
+  el.addEventListener('keydown', (e) => itemKey(e, it.id, el, title))
   title.addEventListener('input', () => { const live = find(it.id); if (live) { live.title = title.textContent; save() } })
-  notes.addEventListener('input', () => {
-    if (notes.textContent === '\n') notes.textContent = ''
-    const live = find(it.id)
-    if (live) { live.notes = notes.textContent; save() }
+  el.querySelector('.tools').addEventListener('mousedown', (e) => e.preventDefault())
+  el.querySelector('.tools').addEventListener('click', (e) => {
+    e.stopPropagation()
+    const name = e.target.closest('button')?.dataset.do
+    if (name) pen?.act(name)
   })
+  const receive = (e, data) => {
+    const files = [...data.files].filter((file) => file.type.startsWith('image/'))
+    if (openId !== it.id || !pen || !files.length || data.getData('text/plain').trim()) return
+    e.preventDefault()
+    addImages(it.id, files)
+  }
+  el.addEventListener('paste', (e) => receive(e, e.clipboardData))
+  el.addEventListener('drop', (e) => receive(e, e.dataTransfer))
   return el
 }
 
@@ -239,9 +264,9 @@ function paint(el, it) {
   const title = el.querySelector('.title')
   const notes = el.querySelector('.notes')
   if (title.textContent !== it.title) title.textContent = it.title
-  if (notes.textContent !== it.notes) notes.textContent = it.notes
+  showNotes(notes, it.notes)
   notes.dataset.hint = viewing ? 'No details' : 'Add details'
-  el.querySelector('.foot button').textContent = viewing ? 'Copy to Current' : 'Delete'
+  el.querySelector('.drop').textContent = viewing ? 'Copy to Current' : 'Delete'
   el.classList.toggle('done', it.done)
   el.classList.toggle('noted', !!it.notes.trim())
   const check = el.querySelector('.check')
@@ -381,7 +406,11 @@ function open(id, event) {
   if (!viewing) {
     const title = el.querySelector('.title')
     const notes = el.querySelector('.notes')
-    for (const field of [title, notes]) field.setAttribute('contenteditable', 'plaintext-only')
+    title.setAttribute('contenteditable', 'plaintext-only')
+    pen = editNotes(notes, {
+      changed: (source) => { const live = find(id); if (live) { live.notes = source; save() } },
+      addImages: () => chooseImages(id),
+    })
     title.focus({ preventScroll: true })
     const at = event && event.clientX && document.caretRangeFromPoint?.(event.clientX, event.clientY)
     const range = document.createRange()
@@ -398,20 +427,50 @@ function close() {
   const id = openId
   const el = nodes.get(id)
   openId = null
+  pen?.stop()
+  pen = null
   if (el) {
+    const title = el.querySelector('.title')
     el.classList.remove('open')
-    el.querySelectorAll('[contenteditable]').forEach((f) => { f.removeAttribute('contenteditable'); f.blur() })
+    title.removeAttribute('contenteditable')
+    title.blur()
   }
   if (viewing) return
   const it = find(id)
   if (!it) return
   it.title = it.title.trim()
-  it.notes = it.notes.trimEnd()
+  it.notes = trimNotes(it.notes)
   if (JSON.stringify(doc) !== openSnapshot) remember(openSnapshot)
   if (!it.title) doc.current.items = doc.current.items.filter((x) => x.id !== id)
   save()
   render()
   tidySoon()
+}
+function chooseImages(id) {
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.accept = 'image/*'
+  input.multiple = true
+  input.addEventListener('change', () => addImages(id, [...input.files]))
+  input.click()
+}
+async function addImages(id, files) {
+  const mine = pen
+  const sources = []
+  for (const file of files) {
+    try { sources.push(await store.addImage(await usable(file))) } catch { say(`${file.name || 'That image'} could not be added`) }
+  }
+  if (!sources.length) return
+  if (pen === mine) { mine.insertImages(sources); return }
+  const it = doc.current.items.find((x) => x.id === id)
+  if (it) change(() => { it.notes = [it.notes, ...sources.map((src) => `![](${src})`)].filter(Boolean).join('\n') })
+}
+async function usable(file) {
+  if (/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return file
+  const bitmap = await createImageBitmap(file)
+  const canvas = Object.assign(document.createElement('canvas'), { width: bitmap.width, height: bitmap.height })
+  canvas.getContext('2d').drawImage(bitmap, 0, 0)
+  return new Promise((done, fail) => canvas.toBlob((blob) => blob ? done(blob) : fail(), 'image/png'))
 }
 function remove(id) {
   close()
@@ -422,7 +481,7 @@ function copyToCurrent(id) {
   const it = find(id)
   close()
   remember()
-  doc.current.items.push({ id: uid(), q: it.q, title: it.title, notes: it.notes, done: false })
+  doc.current.items.push(newItem(it.q, it.title, it.notes))
   save()
   render()
   move(document.querySelector('.now .glyph'), { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE)
@@ -440,10 +499,10 @@ function toggle(id) {
   tidySoon(420)
 }
 
-function itemKey(e, id, el, title, notes) {
+function itemKey(e, id, el, title) {
   if (openId === id) {
     if (e.key === 'Escape' || (e.key === 'Enter' && command(e))) { e.preventDefault(); e.stopPropagation(); close(); nodes.get(id)?.focus() }
-    else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); notes.focus(); getSelection().selectAllChildren(notes); getSelection().collapseToEnd() }
+    else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); pen?.end() }
     else if (e.key === 'Backspace' && e.target === title && !title.textContent) { e.preventDefault(); remove(id) }
     return
   }
@@ -693,9 +752,9 @@ function drawDeck() {
       card = document.createElement('article')
       card.className = 'card paper'
       card.dataset.q = it.q
-      card.innerHTML = `<h3></h3><p class="scroller"></p><footer>${PLACES[it.q]}</footer>`
+      card.innerHTML = `<h3></h3><div class="notes scroller"></div><footer>${PLACES[it.q]}</footer>`
       card.querySelector('h3').textContent = it.title
-      card.querySelector('p').textContent = it.notes
+      showNotes(card.querySelector('.notes'), it.notes)
       card.style.transform = rest(depth + 1)
       card.style.opacity = 0
       cards.set(it.id, card)
@@ -799,7 +858,7 @@ function closeSift() {
 
 addEventListener('pointerdown', (e) => { if (openId && !e.target.closest(`[data-id="${openId}"]`)) close() })
 addEventListener('keydown', (e) => {
-  if (!store.menu && command(e) && e.key.toLowerCase() === 'z' && !typing()) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
+  if (!store.menu && command(e) && e.key.toLowerCase() === 'z' && (pen?.focused() || !typing())) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
   const shortcut = store.menu && !mac && e.ctrlKey && !e.altKey && SHORTCUTS[(e.shiftKey ? 'shift+' : '') + e.key.toLowerCase()]
   if (shortcut) { e.preventDefault(); COMMANDS[shortcut](); return }
   if (sift) {
@@ -813,6 +872,8 @@ $('cleanUp').addEventListener('click', startSift)
 $('stop').addEventListener('click', closeSift)
 $('no').addEventListener('click', () => decide(-1))
 $('yes').addEventListener('click', () => decide(1))
+addEventListener('dragover', (e) => e.preventDefault())
+addEventListener('drop', (e) => e.preventDefault())
 addEventListener('contextmenu', (e) => { if (!e.target.isContentEditable && !e.target.matches('input')) e.preventDefault() })
 
 function start(saved) {
@@ -833,8 +894,8 @@ const typing = () => {
   return at.isContentEditable || (at.matches('input') && !!at.value)
 }
 const COMMANDS = {
-  undo: () => typing() ? document.execCommand('undo') : undo(),
-  redo: () => typing() ? document.execCommand('redo') : !sift && redo(),
+  undo: () => pen?.focused() ? pen.undo() : typing() ? document.execCommand('undo') : undo(),
+  redo: () => pen?.focused() ? pen.redo() : typing() ? document.execCommand('redo') : !sift && redo(),
   new: () => { if (sift) closeSift(); show(null); close(); lists[0].querySelector('input').focus() },
   clean: () => { if (!sift) { show(null); startSift() } },
   archive: () => { if (sift) closeSift(); show(null); archive() },
