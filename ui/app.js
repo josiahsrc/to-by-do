@@ -47,7 +47,14 @@ const nodes = new Map()
 const panes = [...document.querySelectorAll('.pane')].sort((a, b) => a.dataset.q - b.dataset.q)
 const lists = []
 
-const save = () => store.save(doc)
+const titlesIn = (text) => text.split('\n').map((t) => t.replace(/^\s*([-*•]\s+)?/, '').trim()).filter(Boolean)
+const newItem = (q, title, notes = '') => ({ id: uid(), q, title, notes, done: false })
+function finished() {
+  const typed = lists.flatMap((list, q) => titlesIn(list.querySelector('input').value).map((title) => newItem(q, title)))
+  const kept = doc.current.items.filter((it) => !sift?.removed.includes(it.id))
+  return { ...doc, current: { ...doc.current, items: [...kept, ...typed] } }
+}
+const save = () => store.save(finished())
 const matrix = () => (viewing && doc.archive.find((m) => m.id === viewing)) || doc.current
 const find = (id) => matrix().items.find((it) => it.id === id)
 const ordered = (m, q) => {
@@ -104,18 +111,19 @@ function buildPanes() {
     list.addEventListener('scroll', () => tally(q), { passive: true })
     sizes.observe(list)
     const input = list.querySelector('input')
+    const take = () => { const text = input.value; input.value = ''; return text }
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && !e.isComposing) { addItems(q, input.value); input.value = '' }
-      if (e.key === 'Escape') { input.value = ''; input.blur() }
+      if (e.key === 'Enter' && !e.isComposing) addItems(q, take())
+      if (e.key === 'Escape') { take(); save(); input.blur() }
     })
+    input.addEventListener('input', save)
     input.addEventListener('focus', () => yieldTo(q))
-    input.addEventListener('blur', () => { addItems(q, input.value); input.value = '' })
+    input.addEventListener('blur', () => addItems(q, take()))
     input.addEventListener('paste', (e) => {
       const text = e.clipboardData.getData('text')
       if (!/\n/.test(text.trim())) return
       e.preventDefault()
-      addItems(q, input.value + text)
-      input.value = ''
+      addItems(q, take() + text)
     })
     pane.addEventListener('pointerenter', () => { hovered = q })
     pane.addEventListener('pointerleave', () => { if (hovered === q) hovered = null; tidySoon() })
@@ -193,9 +201,9 @@ function hint(el, n) {
 }
 
 function addItems(q, text) {
-  const titles = text.split('\n').map((t) => t.replace(/^\s*([-*•]\s+)?/, '').trim()).filter(Boolean)
+  const titles = titlesIn(text)
   if (!titles.length) return
-  change(() => titles.forEach((title) => doc.current.items.push({ id: uid(), q, title, notes: '', done: false })))
+  change(() => doc.current.items.push(...titles.map((title) => newItem(q, title))))
   const add = lists[q].querySelector('.add')
   add.scrollIntoView({ block: 'nearest' })
   setTimeout(() => add.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
@@ -757,6 +765,7 @@ function decide(side) {
   if (side < 0) sift.removed.push(it.id)
   sift.sides.push(side)
   sift.at++
+  save()
   lean(side)
   setTimeout(() => lean(0), 110)
   if (sift.at === sift.queue.length) { $('count').textContent = ''; const mine = sift; setTimeout(() => { if (sift === mine && sift.at === sift.queue.length) closeSift() }, calm ? 0 : 240) }
@@ -768,6 +777,7 @@ function siftBack() {
   const side = sift.sides.pop()
   const it = sift.queue[sift.at]
   if (side < 0) sift.removed.pop()
+  save()
   drawDeck()
   move(sift.cards.get(it.id), { transform: `translate(${side * 480}px, 30px) rotate(${side * 14}deg)` }, { transform: 'none' }, SNAP)
 }
