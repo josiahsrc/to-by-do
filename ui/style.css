@@ -100,6 +100,14 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.6; strok
 .row small { font-size: 12px; line-height: 16px; color: var(--ink-2); display: block; font-variant-numeric: tabular-nums; }
 .row.now b { font-weight: 600; }
 
+.update { flex: none; margin-top: 8px; }
+.update[hidden] { display: none; }
+.badge { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: light-dark(oklch(0.62 0.17 255), oklch(0.66 0.15 255)); color: #fff; }
+.badge svg { width: 13px; height: 13px; stroke-width: 2; }
+.busy { pointer-events: none; }
+.busy .badge svg { animation: sink 900ms ease-in-out infinite; }
+@keyframes sink { 0% { transform: translateY(-5px); opacity: 0; } 45% { transform: none; opacity: 1; } 100% { transform: translateY(5px); opacity: 0; } }
+
 .glyph { display: grid; grid-template-columns: 10px 10px; gap: 2px; width: 22px; }
 .glyph i { height: 10px; border-radius: 3px; background: var(--chip); opacity: var(--fill); transition: opacity 260ms; }
 
