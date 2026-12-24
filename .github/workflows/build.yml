@@ -56,7 +56,7 @@ jobs:
       matrix:
         include:
           - name: Mac
-            os: macos-26-intel
+            os: macos-15
             options: --target universal-apple-darwin --bundles app,dmg
           - name: Windows
             os: windows-latest
@@ -76,7 +76,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - if: runner.os == 'macOS'
-        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.2.app
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - run: cargo test --locked
         working-directory: src-tauri
       - name: Build
