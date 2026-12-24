@@ -45,13 +45,13 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let item =
         |id: &str, label: &str, keys: &str| MenuItem::with_id(app, id, label, true, Some(keys));
     let line = || PredefinedMenuItem::separator(app);
-    let name = &app.package_info().name;
     Menu::with_items(
         app,
         &[
+            #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
-                name,
+                &app.package_info().name,
                 true,
                 &[
                     &PredefinedMenuItem::about(app, None, Some(AboutMetadata::default()))?,
@@ -68,12 +68,14 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 "File",
                 true,
                 &[
-                    &item("new", "New Item", "Cmd+N")?,
+                    &item("new", "New Item", "CmdOrCtrl+N")?,
                     &line()?,
-                    &item("clean", "Clean Up", "Cmd+K")?,
-                    &item("archive", "Archive", "Cmd+Shift+A")?,
+                    &item("clean", "Clean Up", "CmdOrCtrl+K")?,
+                    &item("archive", "Archive", "CmdOrCtrl+Shift+A")?,
                     &line()?,
-                    &item("close", "Close", "Cmd+W")?,
+                    &item("close", "Close", "CmdOrCtrl+W")?,
+                    #[cfg(not(target_os = "macos"))]
+                    &item("quit", "Quit", "Ctrl+Q")?,
                 ],
             )?,
             &Submenu::with_items(
@@ -81,8 +83,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 "Edit",
                 true,
                 &[
-                    &item("undo", "Undo", "Cmd+Z")?,
-                    &item("redo", "Redo", "Cmd+Shift+Z")?,
+                    &item("undo", "Undo", "CmdOrCtrl+Z")?,
+                    &item("redo", "Redo", "CmdOrCtrl+Shift+Z")?,
                     &line()?,
                     &PredefinedMenuItem::cut(app, None)?,
                     &PredefinedMenuItem::copy(app, None)?,
@@ -90,6 +92,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::select_all(app, None)?,
                 ],
             )?,
+            #[cfg(target_os = "macos")]
             &Submenu::with_items(
                 app,
                 "Window",
@@ -100,12 +103,36 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::fullscreen(app, None)?,
                 ],
             )?,
+            #[cfg(not(target_os = "macos"))]
+            &Submenu::with_items(
+                app,
+                "Help",
+                true,
+                &[&PredefinedMenuItem::about(
+                    app,
+                    Some("About To by do"),
+                    Some(AboutMetadata {
+                        name: Some(app.package_info().name.clone()),
+                        version: Some(app.package_info().version.to_string()),
+                        icon: app.default_window_icon().cloned(),
+                        ..Default::default()
+                    }),
+                )?],
+            )?,
         ],
     )
 }
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+        }
+        reveal(app);
+    }));
+    builder
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
@@ -113,7 +140,7 @@ fn main() {
         )
         .menu(menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "close" => app.exit(0),
+            "close" | "quit" => app.exit(0),
             id => {
                 let _ = app.emit("command", id);
             }
@@ -128,7 +155,9 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            if cfg!(target_os = "macos")
+                && let WindowEvent::CloseRequested { api, .. } = event
+            {
                 api.prevent_close();
                 let _ = window.hide();
             }

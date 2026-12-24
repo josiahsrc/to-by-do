@@ -1,5 +1,7 @@
 const $ = (id) => document.getElementById(id)
 const PLACES = ['Important, due soon', 'Not important, due soon', 'Important, due later', 'Not important, due later']
+const mac = /Mac/.test(navigator.platform)
+const command = (e) => mac ? e.metaKey : e.ctrlKey
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -24,6 +26,7 @@ const BOUNCE = spring(480, 21)
 const SOFT = spring(210, 23)
 const GLIDE = spring(260, 32)
 const root = document.documentElement
+root.classList.toggle('titled', store.menu && !mac)
 root.style.setProperty('--spring', SNAP.easing)
 root.style.setProperty('--spring-ms', SNAP.duration + 'ms')
 root.style.setProperty('--bounce', BOUNCE.easing)
@@ -351,7 +354,7 @@ function show(id) {
 let hushTimer
 function say(text, undoable) {
   clearTimeout(hushTimer)
-  $('say').innerHTML = `<span>${text}</span>${undoable ? '<button>Undo<kbd>\u2318Z</kbd></button>' : ''}`
+  $('say').innerHTML = `<span>${text}</span>${undoable ? `<button>Undo<kbd>${mac ? '\u2318Z' : 'Ctrl+Z'}</kbd></button>` : ''}`
   $('say').querySelector('button')?.addEventListener('click', undo)
   $('say').classList.add('on')
   if (undoable) hushTimer = setTimeout(hush, 9000)
@@ -431,7 +434,7 @@ function toggle(id) {
 
 function itemKey(e, id, el, title, notes) {
   if (openId === id) {
-    if (e.key === 'Escape' || (e.key === 'Enter' && e.metaKey)) { e.preventDefault(); e.stopPropagation(); close(); nodes.get(id)?.focus() }
+    if (e.key === 'Escape' || (e.key === 'Enter' && command(e))) { e.preventDefault(); e.stopPropagation(); close(); nodes.get(id)?.focus() }
     else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); notes.focus(); getSelection().selectAllChildren(notes); getSelection().collapseToEnd() }
     else if (e.key === 'Backspace' && e.target === title && !title.textContent) { e.preventDefault(); remove(id) }
     return
@@ -441,7 +444,7 @@ function itemKey(e, id, el, title, notes) {
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
   if (e.key === 'Enter') { e.preventDefault(); open(id) }
   else if (e.key === ' ') { e.preventDefault(); toggle(id) }
-  else if (e.key === 'Backspace' && !viewing) { e.preventDefault(); all[all.indexOf(el) + 1]?.focus(); remove(id) }
+  else if ((e.key === 'Backspace' || (!mac && e.key === 'Delete')) && !viewing) { e.preventDefault(); all[all.indexOf(el) + 1]?.focus(); remove(id) }
   else if (e.altKey && e.key.startsWith('Arrow') && !viewing) {
     e.preventDefault()
     const it = find(id)
@@ -786,7 +789,8 @@ function closeSift() {
 
 addEventListener('pointerdown', (e) => { if (openId && !e.target.closest(`[data-id="${openId}"]`)) close() })
 addEventListener('keydown', (e) => {
-  if (!store.menu && e.metaKey && e.key.toLowerCase() === 'z' && !typing()) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
+  if (!store.menu && command(e) && e.key.toLowerCase() === 'z' && !typing()) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
+  if (!mac && e.ctrlKey && e.key.toLowerCase() === 'y') { e.preventDefault(); COMMANDS.redo(); return }
   if (sift) {
     if (e.key === 'ArrowLeft') { e.preventDefault(); decide(-1) }
     if (e.key === 'ArrowRight') { e.preventDefault(); decide(1) }

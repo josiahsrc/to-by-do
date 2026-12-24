@@ -18,17 +18,13 @@
         "minWidth": 720,
         "minHeight": 480,
         "visible": false,
-        "transparent": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true,
-        "trafficLightPosition": { "x": 21, "y": 29 },
-        "windowEffects": { "effects": ["sidebar"], "state": "followsWindowActiveState" }
+        "browserAcceleratorKeys": false
       }
     ]
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": ["nsis", "appimage", "deb"],
     "category": "Productivity",
     "copyright": "Copyright © 2026 Josiah Saunders",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
