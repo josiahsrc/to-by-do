@@ -2,7 +2,14 @@
 set -euo pipefail
 
 SHIPPED=(ui src-tauri)
-ASSETS=(To-by-do-mac.dmg To-by-do-windows.exe To-by-do-linux.AppImage To-by-do-linux.deb)
+ASSETS=(To-by-do-mac.dmg To-by-do-mac.app.tar.gz To-by-do-windows.exe To-by-do-linux.AppImage To-by-do-linux.deb)
+UPDATES=(
+  darwin-aarch64=To-by-do-mac.app.tar.gz
+  darwin-x86_64=To-by-do-mac.app.tar.gz
+  windows-x86_64=To-by-do-windows.exe
+  linux-x86_64=To-by-do-linux.AppImage
+  linux-x86_64-deb=To-by-do-linux.deb
+)
 
 last_version() {
   git tag --list 'v*' --sort=-version:refname | sed -n '/^v[0-9]*\.[0-9]*\.[0-9]*$/{s/v//p;q;}'
@@ -70,6 +77,17 @@ END
   fi
 }
 
+manifest() {
+  local version=$1 folder=$2 link=$3 update file platforms='{}'
+  for update in "${UPDATES[@]}"; do
+    file=${update#*=}
+    [ -s "$folder/$file.sig" ] || continue
+    platforms=$(jq --arg on "${update%%=*}" --arg url "$link/$file" --rawfile signature "$folder/$file.sig" \
+      '.[$on] = {url: $url, signature: $signature}' <<<"$platforms")
+  done
+  jq -n --arg version "$version" --argjson platforms "$platforms" '{version: $version, platforms: $platforms}'
+}
+
 is_draft() {
   [ "$(gh release view "$1" --json isDraft --jq .isDraft 2>/dev/null)" = true ]
 }
@@ -83,7 +101,8 @@ take_back() {
 publish() {
   local version=$1 commit=$2 folder=$3 tag=v$1 released main tip attempt pushed=
   local files=("${ASSETS[@]/#/$folder/}")
-  for file in "${files[@]}"; do
+  for file in "${files[@]}" "${ASSETS[@]:1}"; do
+    case $file in To-by-do-*) file=$folder/$file.sig ;; esac
     [ -s "$file" ] || { echo "::error::$file is missing"; exit 1; }
   done
   if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null; then
@@ -94,7 +113,8 @@ publish() {
   take_back "$tag"
   trap "take_back $tag" EXIT
   notes "$commit" >"$folder/notes.md"
-  gh release create "$tag" "${files[@]}" --draft --target main --title "To by do $version" --notes-file "$folder/notes.md"
+  manifest "$version" "$folder" "https://github.com/$GITHUB_REPOSITORY/releases/download/$tag" >"$folder/latest.json"
+  gh release create "$tag" "${files[@]}" "$folder/latest.json" --draft --target main --title "To by do $version" --notes-file "$folder/notes.md"
 
   released=$(commit_with_version "$commit" "$version")
   for attempt in 1 2 3 4 5; do

@@ -236,6 +236,33 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     })
     assert.equal(strange, undefined)
   })
+  works('an update is offered, installed on click, and can be tried again', async () => {
+    await page.addInitScript(() => {
+      window.calls = []
+      window.fails = true
+      const answers = { load: () => null, newer_version: () => '0.2.0', update: () => window.fails ? Promise.reject('offline') : new Promise(() => {}) }
+      window.__TAURI__ = {
+        core: { invoke: async (name, value) => { window.calls.push([name, value]); return answers[name]?.() }, convertFileSrc: (name) => name },
+        event: { listen: () => {} },
+      }
+    })
+    await page.reload()
+    const button = page.locator('#update')
+    await button.waitFor()
+    assert.match(await button.textContent(), /Update to 0\.2\.0/)
+    await add('One')
+    await type('Half typed')
+    await button.click()
+    await page.getByText('Click to try again').waitFor()
+    await page.evaluate(() => { window.fails = false })
+    await button.click()
+    await page.getByText('Updating').waitFor()
+    const kept = await page.evaluate(() => window.calls.filter(([name]) => name === 'save').at(-1)[1].doc.current.items.map((it) => it.title))
+    assert.deepEqual(kept, ['One', 'Half typed'])
+  })
+  works('no update button when there is nothing newer', async () => {
+    assert.equal(await page.locator('#update').isVisible(), false)
+  })
   works('Clean up shows notes with their lists', async () => {
     await openNotes('- [ ] a\n- [x] b')
     await press('Escape')
