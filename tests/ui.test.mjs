@@ -191,6 +191,25 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     await press(`${command}+z`)
     assert.equal(await image.count(), 1)
   })
+  works('a picture the paste event leaves out is read from the clipboard on Linux', async () => {
+    await page.addInitScript((png) => {
+      const blob = new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: 'image/png' })
+      Object.defineProperty(navigator, 'platform', { value: 'Linux x86_64' })
+      Object.defineProperty(navigator, 'clipboard', { value: { read: async () => [{ types: ['image/png'], getType: async () => blob }] } })
+    }, PIXEL)
+    await openNotes('look')
+    await press(end)
+    await paste({ 'text/plain': 'words' })
+    await pause()
+    assert.equal(await notes(), 'lookwords')
+    for (const parts of [{}, { 'text/html': '<img src="https://example.com/a.png">' }]) {
+      await paste(parts)
+      await page.locator('.item.open .line img').waitFor()
+      assert.match(await notes(), /^lookwords\n!\[\]\(data:image\/png;base64,[^)]+\)\n$/)
+      await press('Control+z')
+      assert.equal(await notes(), 'lookwords')
+    }
+  })
   works('the image button adds a file', async () => {
     await openNotes()
     const chooser = page.waitForEvent('filechooser')

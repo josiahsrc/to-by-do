@@ -470,9 +470,9 @@ function editNotes(root, { changed, addImages }) {
   on(root, 'dragstart', (e) => e.preventDefault())
   on(root, 'paste', (e) => {
     const text = e.clipboardData.getData('text/plain')
-    if (!text.trim() && e.clipboardData.files.length) return
-    e.preventDefault()
     const html = e.clipboardData.getData('text/html')
+    if ((!text.trim() && e.clipboardData.files.length) || (!text && !html)) return
+    e.preventDefault()
     const fresh = html && !html.includes('data-to-by-do') ? linesFromPage(html) : linesFromText(text)
     if (fresh.length) apply(insert(fresh, clear()))
   })
