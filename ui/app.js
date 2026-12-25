@@ -1,6 +1,7 @@
 const $ = (id) => document.getElementById(id)
 const PLACES = ['Important, due soon', 'Not important, due soon', 'Important, due later', 'Not important, due later']
 const mac = /Mac/.test(navigator.platform)
+const linux = /Linux/.test(navigator.platform)
 const command = (e) => mac ? e.metaKey : e.ctrlKey
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
@@ -250,10 +251,10 @@ function buildItem(it) {
     if (name) pen?.act(name)
   })
   const receive = (e, data) => {
+    if (openId !== it.id || !pen || data.getData('text/plain').trim()) return
     const files = [...data.files].filter((file) => file.type.startsWith('image/'))
-    if (openId !== it.id || !pen || !files.length || data.getData('text/plain').trim()) return
-    e.preventDefault()
-    addImages(it.id, files)
+    if (files.length) { e.preventDefault(); addImages(it.id, files) }
+    else if (linux && e.type === 'paste' && !data.files.length) addImages(it.id, copiedImages())
   }
   el.addEventListener('paste', (e) => receive(e, e.clipboardData))
   el.addEventListener('drop', (e) => receive(e, e.dataTransfer))
@@ -457,13 +458,24 @@ function chooseImages(id) {
 async function addImages(id, files) {
   const mine = pen
   const sources = []
-  for (const file of files) {
+  for (const file of await files) {
     try { sources.push(await store.addImage(await usable(file))) } catch { say(`${file.name || 'That image'} could not be added`) }
   }
   if (!sources.length) return
   if (pen === mine) { mine.insertImages(sources); return }
   const it = doc.current.items.find((x) => x.id === id)
   if (it) change(() => { it.notes = [it.notes, ...sources.map((src) => `![](${src})`)].filter(Boolean).join('\n') })
+}
+// WebKitGTK leaves a copied picture out of the paste event, so ask the clipboard for it.
+async function copiedImages() {
+  const images = []
+  try {
+    for (const entry of await navigator.clipboard.read()) {
+      const type = entry.types.find((type) => type.startsWith('image/'))
+      if (type) images.push(await entry.getType(type))
+    }
+  } catch {}
+  return images
 }
 async function usable(file) {
   if (/^image\/(png|jpeg|gif|webp)$/.test(file.type)) return file
