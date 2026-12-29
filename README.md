@@ -22,7 +22,7 @@
 - **Delete.** Right-click any item or archived list.
 - **Undo.** ⌘Z takes back any of it until you quit.
 
-Your lists stay on your computer. There is no account.
+Your lists stay on your computer. There is no account. When a new version is out, a button appears at the bottom left; click it to update.
 
 ## Opening it the first time
 
