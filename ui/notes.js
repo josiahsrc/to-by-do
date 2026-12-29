@@ -173,6 +173,12 @@ function linesFromPage(html) {
 }
 const linesFromText = (text) => readNotes(text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').replace(/^([ \t]*)[*\u2022\u25e6\u25aa][ \t]+/gm, '$1- ').replace(/^(\t+)(?=- )/gm, (tabs) => '  '.repeat(tabs.length)))
 
+function caretNear(el, x, y) {
+  const box = el.getBoundingClientRect()
+  const range = document.caretRangeFromPoint(clamp(x, box.left + 1, box.right - 1), clamp(y, box.top + 2, box.bottom - 2))
+  return range && el.contains(range.startContainer) ? [range.startContainer, range.startOffset] : [el, el.childNodes.length]
+}
+
 function editNotes(root, { changed, addImages }) {
   const listeners = new AbortController()
   const on = (target, name, fn) => target.addEventListener(name, fn, { signal: listeners.signal })
@@ -229,6 +235,27 @@ function editNotes(root, { changed, addImages }) {
     root.focus({ preventScroll: true })
     getSelection().setBaseAndExtent(...spotOf(anchor), ...spotOf(focus))
     root.childNodes[focus.line].scrollIntoView({ block: 'nearest' })
+  }
+
+  function pointNear(x, y) {
+    const boxes = [...root.childNodes].map((el) => el.getBoundingClientRect())
+    let line = boxes.findIndex((box) => y < box.bottom)
+    if (line < 0) line = lines.length - 1
+    if (lines[line].kind !== 'image') return pointOf(...caretNear(root.childNodes[line], x, y))
+    if (lines[line + 1].kind !== 'image') return { line: line + 1, at: 0 }
+    if (line && lines[line - 1].kind !== 'image') return { line: line - 1, at: lines[line - 1].text.length }
+    return { line, at: 0 }
+  }
+  function reach(e) {
+    const focus = pointNear(e.clientX, e.clientY)
+    if (lines[focus.line].kind === 'image') return pick(focus.line)
+    if (picked >= 0) pick(-1)
+    const anchor = e.shiftKey ? caret().anchor : focus
+    place(anchor, focus)
+    const drag = new AbortController()
+    const follow = (name, fn) => addEventListener(name, fn, { signal: AbortSignal.any([drag.signal, listeners.signal]) })
+    follow('mousemove', (ev) => ev.buttons & 1 ? place(anchor, pointNear(ev.clientX, ev.clientY)) : drag.abort())
+    follow('mouseup', () => drag.abort())
   }
 
   function record(kind) {
@@ -393,7 +420,7 @@ function editNotes(root, { changed, addImages }) {
     for (const [line, a, b] of covered(s)) line.marks = [...line.marks].map((m, i) => i >= a && i < b ? (next & bit ? m | bit : m & ~bit) : m).join('')
     apply(last.anchor, last.focus)
   }
-  const tools = root.closest('.item').querySelector('.tools')
+  const tools = root.closest('.sheet').querySelector('.tools')
   function light() {
     const { from } = span()
     const bits = inkNow()
@@ -443,7 +470,7 @@ function editNotes(root, { changed, addImages }) {
     const stop = (fn) => { e.preventDefault(); fn() }
     if (picked >= 0) {
       if (key === 'backspace' || key === 'delete') return stop(() => removeAt(picked))
-      if (key === 'enter') return stop(() => { const line = picked ? picked + 1 : 0; lines.splice(line, 0, plain()); apply({ line, at: 0 }) })
+      if (key === 'enter' && !command(e)) return stop(() => { const line = picked ? picked + 1 : 0; lines.splice(line, 0, plain()); apply({ line, at: 0 }) })
       if (key === 'arrowup' || key === 'arrowleft') return stop(() => { const line = Math.max(0, picked - 1); pick(-1); if (lines[line].kind === 'image') pick(line); else place({ line, at: lines[line].text.length }) })
       if (key === 'arrowdown' || key === 'arrowright') return stop(() => { const line = picked + 1; pick(-1); if (lines[line].kind === 'image') pick(line); else place({ line, at: 0 }) })
     }
@@ -458,7 +485,7 @@ function editNotes(root, { changed, addImages }) {
     const i = [...root.childNodes].indexOf(el)
     if (picked >= 0 && picked !== i) pick(-1)
     if (!el || e.button) return
-    if (el.dataset.kind === 'image') { e.preventDefault(); pick(i); return }
+    if (el.dataset.kind === 'image') { e.preventDefault(); e.target === el ? reach(e) : pick(i); return }
     if (el.dataset.kind !== 'todo' || e.clientX - el.getBoundingClientRect().left > parseFloat(getComputedStyle(el).paddingLeft)) return
     e.preventDefault()
     const spot = caret()
@@ -503,7 +530,12 @@ function editNotes(root, { changed, addImages }) {
 
   return {
     focused: () => document.activeElement === root,
-    end: () => place({ line: lines.length - 1, at: lines.at(-1).text.length }),
+    reach,
+    begin() {
+      if (lines[0].kind === 'text' && !lines[0].text) return place({ line: 0, at: 0 })
+      lines.unshift(plain())
+      apply({ line: 0, at: 0 })
+    },
     undo: () => travel(-1),
     redo: () => travel(1),
     act(name) {

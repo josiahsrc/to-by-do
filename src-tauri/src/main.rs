@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod images;
+mod pdf;
 mod store;
 
 use std::path::PathBuf;
@@ -32,6 +33,13 @@ fn add_image(images: State<Images>, request: Request) -> Result<String, String> 
         InvokeBody::Raw(bytes) => images.add(bytes).map_err(|e| e.to_string()),
         InvokeBody::Json(_) => Err("expected the bytes of an image".into()),
     }
+}
+
+#[tauri::command(async)]
+fn save_pdf(app: AppHandle, images: State<Images>, note: pdf::Note) -> Result<String, String> {
+    let dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    let bytes = pdf::draw(&note, |name| images.read(name).map(|(_, bytes)| bytes))?;
+    pdf::save(&dir, &note.title, &bytes).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -87,7 +95,8 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 &[
                     &item("new", "New Item", "CmdOrCtrl+N")?,
                     &line()?,
-                    &item("clean", "Clean Up", "CmdOrCtrl+K")?,
+                    &item("clean", "Clean", "CmdOrCtrl+Shift+K")?,
+                    &item("prune", "Prune", "CmdOrCtrl+K")?,
                     &item("archive", "Archive", "CmdOrCtrl+Shift+A")?,
                     &line()?,
                     &item("close", "Close", "CmdOrCtrl+W")?,
@@ -194,7 +203,9 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![load, save, add_image, ready, quit])
+        .invoke_handler(tauri::generate_handler![
+            load, save, add_image, save_pdf, ready, quit
+        ])
         .build(tauri::generate_context!())
         .expect("To by do could not start")
         .run(|app, event| match event {

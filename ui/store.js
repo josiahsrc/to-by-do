@@ -9,6 +9,7 @@ function diskStore({ core, event }) {
     },
     quit() { core.invoke('quit') },
     async addImage(file) { return core.invoke('add_image', new Uint8Array(await file.arrayBuffer())) },
+    savePdf: (note) => core.invoke('save_pdf', { note }),
     image: (name) => core.convertFileSrc(name, 'note'),
     async connect(app) {
       failed = app.failed
@@ -36,6 +37,7 @@ function pageStore() {
       reader.onerror = fail
       reader.readAsDataURL(file)
     }),
+    savePdf: async () => { throw 'only the installed app makes PDFs' },
     image: (source) => source,
     connect(app) {
       addEventListener('message', ({ data }) => {

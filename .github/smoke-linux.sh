@@ -46,7 +46,7 @@ sleep 1
 
 xdotool key ctrl+k
 sleep 2
-shot clean-up
+shot prune
 xdotool key Escape
 sleep 1
 

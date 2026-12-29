@@ -15,9 +15,11 @@
 <p align="center"><sub>Free and open source. The Mac app needs macOS 15 or later. <a href="https://github.com/josiahsrc/to-by-do/releases">Other versions</a></sub></p>
 
 - **Four boxes.** Everything is important or not, due soon or later. Drag to change your mind.
-- **Notes.** Bullets, sublists, checkboxes and pictures inside any item.
-- **Clean up.** One card at a time: ← removes it, → keeps it.
+- **Notes.** Open any item as a full page with bullets, sublists, checkboxes and pictures. Download saves it as a PDF.
+- **Clean.** Archive everything checked off and keep the rest.
+- **Prune.** One card at a time: ← removes it, → keeps it.
 - **Archive.** Put the whole list in the sidebar and start an empty one.
+- **Delete.** Right-click any item or archived list.
 - **Undo.** ⌘Z takes back any of it until you quit.
 
 Your lists stay on your computer. There is no account.
@@ -41,7 +43,8 @@ On Windows and Linux, use Ctrl in place of ⌘ and Alt in place of ⌥.
 | Keys | Action |
 | ---- | ------ |
 | ⌘N | New item |
-| ⌘K | Clean up |
+| ⇧⌘K | Clean |
+| ⌘K | Prune |
 | ⇧⌘A | Archive |
 | ⌘Z, ⇧⌘Z | Undo, redo |
 | ⌘W, ⌘Q | Quit |
@@ -58,6 +61,7 @@ In an item's notes:
 | Tab, ⇧Tab | A sublist, or back out |
 | ⌘B, ⌘I | Bold, italic |
 | Paste or drop a picture | The picture |
+| Esc | Back to your lists |
 
 Paste several lines into **Add** to make one item per line. On Windows and Linux, closing the window also quits the app.
 

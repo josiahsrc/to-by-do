@@ -51,7 +51,7 @@ Check (Test-Path data\images\*.png) 'The picture is not on disk'
 Keys '{ESC}'
 
 Keys '^k'
-Shot 'clean-up'
+Shot 'prune'
 Keys '{ESC}'
 
 $second = Start-Process $exe -PassThru
