@@ -25,7 +25,7 @@ eval "$(xdotool getwindowgeometry --shell "$window")"
 xdotool key ctrl+n
 xdotool type --delay 40 'Typed before updating'
 sleep 1
-xdotool mousemove $((X + 110)) $((Y + HEIGHT - 36)) click 1
+xdotool mousemove --window "$window" 110 $((HEIGHT - 36)) click 1
 
 for _ in $(seq 60); do
   [ "$(stat -c %Y "$app")" -gt 1000000000 ] && break
