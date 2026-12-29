@@ -26,6 +26,7 @@ const SNAP = spring(420, 34)
 const BOUNCE = spring(480, 21)
 const SOFT = spring(210, 23)
 const GLIDE = spring(260, 32)
+const ZOOM = spring(1000, 62)
 const root = document.documentElement
 root.classList.toggle('titled', store.menu && !mac)
 root.style.setProperty('--spring', SNAP.easing)
@@ -39,6 +40,8 @@ let doc = blank()
 let viewing = null
 let openId = null
 let openSnapshot = null
+let sheet = null
+let menu = null
 let pen = null
 let undoStack = []
 let redoStack = []
@@ -129,9 +132,7 @@ function buildPanes() {
     })
     pane.addEventListener('pointerenter', () => { hovered = q })
     pane.addEventListener('pointerleave', () => { if (hovered === q) hovered = null; tidySoon() })
-    let wasOpen = false
-    list.addEventListener('pointerdown', () => { wasOpen = !!openId }, true)
-    list.addEventListener('click', (e) => { if (e.target === list && !wasOpen && !viewing) input.focus() })
+    list.addEventListener('click', (e) => { if (e.target === list && !viewing) input.focus() })
   })
 }
 
@@ -178,13 +179,6 @@ function yieldTo(q) {
 }
 function tally(q) {
   const list = lists[q]
-  const opened = list.querySelector('.item.open')
-  panes[q].classList.toggle('tall', !!opened && opened.offsetHeight > list.clientHeight - 16)
-  if (opened) {
-    const foot = opened.querySelector('.foot')
-    const under = opened.querySelector('.notes').getBoundingClientRect().bottom - foot.getBoundingClientRect().top
-    foot.style.setProperty('--under', clamp(under / 36, 0, 1).toFixed(2))
-  }
   const top = list.scrollTop
   const left = Math.max(0, list.scrollHeight - list.clientHeight - top)
   const from = top + Math.min(30, Math.max(0, top))
@@ -226,30 +220,60 @@ const TOOLS = [
   ['image', 'Image: choose one, or paste it', '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2.2"/><circle cx="5.4" cy="6.2" r="1"/><path d="m2.4 11.6 3-2.6 2 1.7 3.2-3.2 3.4 3.3"/>'],
 ].map(([name, title, art]) => `<button data-do="${name}" title="${title}" aria-label="${title}"><svg viewBox="0 0 16 16">${art}</svg></button>`).join('')
 
+const TRASH = '<svg viewBox="0 0 16 16"><path d="M2.6 4.3h10.8M6 4.3V3.1a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.2M4 4.3l.6 8.2a1.4 1.4 0 0 0 1.4 1.3h4a1.4 1.4 0 0 0 1.4-1.3l.6-8.2M6.7 7v4M9.3 7v4"/></svg>'
+const CHECK = '<button class="check" role="checkbox" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M1.8 5.4 4 7.6l4.2-5"/></svg></button>'
+
 function buildItem(it) {
   const el = document.createElement('div')
   el.className = 'item'
   el.tabIndex = 0
   el.dataset.id = it.id
   sizes.observe(el)
-  el.innerHTML = `
-    <button class="check" role="checkbox" tabindex="-1"><svg viewBox="0 0 10 10"><path d="M1.8 5.4 4 7.6l4.2-5"/></svg></button>
-    <div><div class="title"></div><div class="fold"><div><div class="notes" data-hint="Add details"></div><div class="foot"><div class="tools">${TOOLS}</div><button class="drop">Delete</button></div></div></div></div>
-    <span class="mark"><svg viewBox="0 0 12 9"><path d="M1 1.5h10M1 4.5h10M1 7.5h6"/></svg></span>`
-  const title = el.querySelector('.title')
-  const notes = el.querySelector('.notes')
+  el.innerHTML = `${CHECK}<div class="title"></div><span class="mark"><svg viewBox="0 0 12 9"><path d="M1 1.5h10M1 4.5h10M1 7.5h6"/></svg></span>`
   el.querySelector('.check').addEventListener('click', (e) => { e.stopPropagation(); toggle(it.id) })
-  el.querySelector('.drop').addEventListener('click', (e) => { e.stopPropagation(); viewing ? copyToCurrent(it.id) : remove(it.id) })
   el.addEventListener('pointerdown', (e) => startDrag(e, it.id, el))
-  el.addEventListener('click', (e) => { if (openId !== it.id && !el.dataset.dragged) open(it.id, e) })
-  el.addEventListener('keydown', (e) => itemKey(e, it.id, el, title))
-  title.addEventListener('input', () => { const live = find(it.id); if (live) { live.title = title.textContent; save() } })
-  el.querySelector('.tools').addEventListener('mousedown', (e) => e.preventDefault())
+  el.addEventListener('click', () => { if (!el.dataset.dragged) open(it.id) })
+  el.addEventListener('keydown', (e) => itemKey(e, it.id, el))
+  el.addEventListener('contextmenu', (e) => openMenu(e, el, [
+    viewing && ['Copy to Current', () => copyToCurrent(it.id)],
+    ['Delete', () => remove(it.id), true],
+  ]))
+  return el
+}
+
+function buildSheet(it) {
+  const el = document.createElement('article')
+  el.className = 'sheet paper'
+  el.tabIndex = -1
+  el.dataset.q = it.q
+  el.setAttribute('role', 'dialog')
+  el.setAttribute('aria-label', it.title)
+  el.innerHTML = `
+    <button class="shut" title="Close: Esc" aria-label="Close"><svg viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></svg></button>
+    <div class="page scroller"><div class="lead" data-tauri-drag-region></div><div class="body">${CHECK}<div class="title"></div><div class="notes" data-hint="${viewing ? 'No details' : 'Add details'}"></div></div></div>
+    <div class="foot"><div class="tools">${TOOLS}</div><button class="save" title="Save as a PDF in Downloads"><svg viewBox="0 0 16 16"><path d="M8 2.5v7.6M4.8 7.2 8 10.4l3.2-3.2M2.8 13.2h10.4"/></svg>Download</button><button class="drop">${viewing ? 'Copy to Current' : `${TRASH}Delete`}</button></div>`
+  const title = el.querySelector('.title')
+  showNotes(el.querySelector('.notes'), it.notes)
+  paint(el, it)
+  el.querySelector('.check').addEventListener('click', () => toggle(it.id))
+  el.querySelector('.shut').addEventListener('click', () => putAway(it.id))
+  el.querySelector('.save').addEventListener('click', () => download(it.id))
+  el.querySelector('.drop').addEventListener('click', () => viewing ? copyToCurrent(it.id) : remove(it.id))
+  for (const name of ['.check', '.shut', '.foot']) el.querySelector(name).addEventListener('mousedown', (e) => e.preventDefault())
   el.querySelector('.tools').addEventListener('click', (e) => {
-    e.stopPropagation()
     const name = e.target.closest('button')?.dataset.do
     if (name) pen?.act(name)
   })
+  el.querySelector('.page').addEventListener('mousedown', (e) => {
+    if (e.button || e.defaultPrevented || !pen || e.target.closest('.title, .notes, .check, .lead')) return
+    e.preventDefault()
+    if (e.clientY < title.getBoundingClientRect().bottom) {
+      title.focus({ preventScroll: true })
+      getSelection().collapse(...caretNear(title, e.clientX, e.clientY))
+    } else pen.reach(e)
+  })
+  el.addEventListener('keydown', (e) => sheetKey(e, it.id, title))
+  title.addEventListener('input', () => { const live = find(it.id); if (live) { live.title = title.textContent; save() } })
   const receive = (e, data) => {
     if (openId !== it.id || !pen || data.getData('text/plain').trim()) return
     const files = [...data.files].filter((file) => file.type.startsWith('image/'))
@@ -263,11 +287,7 @@ function buildItem(it) {
 
 function paint(el, it) {
   const title = el.querySelector('.title')
-  const notes = el.querySelector('.notes')
   if (title.textContent !== it.title) title.textContent = it.title
-  showNotes(notes, it.notes)
-  notes.dataset.hint = viewing ? 'No details' : 'Add details'
-  el.querySelector('.drop').textContent = viewing ? 'Copy to Current' : 'Delete'
   el.classList.toggle('done', it.done)
   el.classList.toggle('noted', !!it.notes.trim())
   const check = el.querySelector('.check')
@@ -307,8 +327,13 @@ function render({ still = false } = {}) {
   }
   renderSidebar()
   measure()
-  $('archive').disabled = !doc.current.items.length
-  $('cleanUp').disabled = !doc.current.items.some((it) => !it.done)
+  renderActions()
+}
+function renderActions() {
+  const { items } = doc.current
+  $('archive').disabled = !items.length
+  $('clean').disabled = !items.some((it) => it.done)
+  $('prune').disabled = !items.some((it) => !it.done)
 }
 
 function slide(before) {
@@ -332,7 +357,6 @@ function enter(el) {
 }
 function leave(el) {
   el.classList.add('leaving')
-  el.classList.remove('open')
   el.style.overflow = 'hidden'
   const h = el.offsetHeight
   el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }], { duration: 140, fill: 'forwards', easing: 'ease-out' })
@@ -360,6 +384,7 @@ function row(m, current) {
   el.setAttribute('aria-current', current ? !viewing : viewing === m.id)
   el.innerHTML = `${glyph(m)}<span><b>${current ? 'Current' : span(m)}</b><small>${total ? `${done} of ${total} done` : 'Empty'}</small></span>`
   el.addEventListener('click', () => show(current ? null : m.id))
+  if (!current) el.addEventListener('contextmenu', (e) => openMenu(e, el, [['Delete', () => removeArchived(m), true]]))
   return el
 }
 function renderSidebar() {
@@ -381,71 +406,112 @@ function show(id) {
     list.animate([{ opacity: 0 }, { opacity: 1 }], 140)
     move(list, { transform: 'scale(0.975)' }, { transform: 'none' }, SNAP)
   })
-  const m = matrix()
-  if (viewing) say(`Archived ${day(m.archivedAt)}`)
+  if (viewing) sayWhen()
 }
 
 let hushTimer
-function say(text, undoable) {
+function say(text, undoable = false, brief = undoable) {
   clearTimeout(hushTimer)
-  $('say').innerHTML = `<span>${text}</span>${undoable ? `<button>Undo<kbd>${mac ? '\u2318Z' : 'Ctrl+Z'}</kbd></button>` : ''}`
+  $('say').innerHTML = `<span></span>${undoable ? `<button>Undo<kbd>${mac ? '\u2318Z' : 'Ctrl+Z'}</kbd></button>` : ''}`
+  $('say').firstChild.textContent = text
   $('say').querySelector('button')?.addEventListener('click', undo)
   $('say').classList.add('on')
-  if (undoable) hushTimer = setTimeout(hush, 9000)
+  if (brief) hushTimer = setTimeout(() => viewing ? sayWhen() : hush(), 9000)
 }
+const sayWhen = () => say(`Archived ${day(matrix().archivedAt)}`)
 const hush = () => $('say').classList.remove('on')
 const items = (n) => `${n} item${n === 1 ? '' : 's'}`
 
-function open(id, event) {
+function open(id) {
   if (openId === id) return
   close()
   openId = id
   openSnapshot = JSON.stringify(doc)
-  yieldTo(find(id).q)
-  const el = nodes.get(id)
-  el.classList.add('open')
-  if (!viewing) {
-    const title = el.querySelector('.title')
-    const notes = el.querySelector('.notes')
+  sheet = buildSheet(find(id))
+  $('main').append(sheet)
+  sheet.querySelector('.tools').after($('say'))
+  if (viewing) sheet.focus({ preventScroll: true })
+  else {
+    const title = sheet.querySelector('.title')
     title.setAttribute('contenteditable', 'plaintext-only')
-    pen = editNotes(notes, {
+    pen = editNotes(sheet.querySelector('.notes'), {
       changed: (source) => { const live = find(id); if (live) { live.notes = source; save() } },
       addImages: () => chooseImages(id),
     })
     title.focus({ preventScroll: true })
-    const at = event && event.clientX && document.caretRangeFromPoint?.(event.clientX, event.clientY)
-    const range = document.createRange()
-    if (at && title.contains(at.startContainer)) range.setStart(at.startContainer, at.startOffset)
-    else { range.selectNodeContents(title); range.collapse(false) }
-    getSelection().removeAllRanges()
-    getSelection().addRange(range)
+    getSelection().selectAllChildren(title)
+    getSelection().collapseToEnd()
   }
-  move(el, { transform: 'scale(0.97)' }, { transform: 'none' }, BOUNCE)
-  setTimeout(() => { if (openId === id) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }, 180)
+  cover(true)
+  morph(sheet, nodes.get(id), true)
 }
 function close() {
   if (!openId) return
   const id = openId
-  const el = nodes.get(id)
+  const page = sheet
   openId = null
+  sheet = null
   pen?.stop()
   pen = null
-  if (el) {
-    const title = el.querySelector('.title')
-    el.classList.remove('open')
-    title.removeAttribute('contenteditable')
-    title.blur()
+  page.inert = true
+  $('bar').prepend($('say'))
+  cover(false)
+  const it = viewing ? null : find(id)
+  if (it) {
+    it.title = it.title.trim()
+    it.notes = trimNotes(it.notes)
+    if (JSON.stringify(doc) !== openSnapshot) remember(openSnapshot)
+    if (!it.title) doc.current.items = doc.current.items.filter((x) => x.id !== id)
+    save()
+    render({ still: true })
+    tidySoon(ZOOM.duration + 140)
   }
-  if (viewing) return
+  morph(page, nodes.get(id), false)
+}
+function putAway(id) {
+  close()
+  nodes.get(id)?.focus({ preventScroll: true })
+}
+function cover(on) {
+  $('main').classList.toggle('reading', on)
+  $('board').inert = on
+  $('bar').inert = on
+}
+function morph(page, item, opening) {
+  const how = { duration: ZOOM.duration, easing: ZOOM.easing, fill: 'both' }
+  const run = (el, name, small, full, timing = how) => {
+    const now = getComputedStyle(el)[name]
+    const from = opening ? small : el.getAnimations().length ? now : full
+    return el.animate([{ [name]: from }, { [name]: opening ? full : small }], timing)
+  }
+  const jobs = []
+  const quick = (el, wait, time) => jobs.push(() => run(el, 'opacity', 0, 1, { duration: calm ? 1 : time, delay: calm ? 0 : wait, fill: 'both', easing: 'ease-out' }))
+  if (item) {
+    const big = page.getBoundingClientRect()
+    const box = item.getBoundingClientRect()
+    const small = `inset(${box.top - big.top}px ${big.right - box.right}px ${big.bottom - box.bottom}px ${box.left - big.left}px round 11px)`
+    jobs.push(() => run(page, 'clipPath', small, 'inset(0px 0px 0px 0px round 14px)'))
+    const base = page.querySelector('.body').getBoundingClientRect()
+    for (const name of ['.check', '.title']) {
+      const el = page.querySelector(name)
+      const to = item.querySelector(name)
+      const size = (x) => name === '.title' ? parseFloat(getComputedStyle(x).fontSize) : x.offsetWidth
+      const at = to.getBoundingClientRect()
+      const scale = size(to) / size(el)
+      jobs.push(() => run(el, 'transform', `translate(${at.left - base.left - el.offsetLeft}px, ${at.top - base.top - el.offsetTop}px) scale(${scale})`, 'translate(0px, 0px) scale(1)'))
+    }
+  }
+  for (const name of ['.notes', '.foot', '.shut']) quick(page.querySelector(name), opening ? 40 : 0, opening ? 130 : 70)
+  quick(page, opening || !item ? 0 : ZOOM.duration * 0.45, opening ? 60 : 90)
+  const running = jobs.map((job) => job())
+  Promise.all(running.map((a) => a.finished)).then(() => opening ? running.forEach((a) => a.cancel()) : page.remove(), () => {})
+}
+async function download(id) {
   const it = find(id)
-  if (!it) return
-  it.title = it.title.trim()
-  it.notes = trimNotes(it.notes)
-  if (JSON.stringify(doc) !== openSnapshot) remember(openSnapshot)
-  if (!it.title) doc.current.items = doc.current.items.filter((x) => x.id !== id)
-  save()
-  render()
-  tidySoon()
+  const lines = readNotes(trimNotes(it.notes)).map((line) => ({ ...line, runs: runsOf(line) }))
+  if (lines.at(-1).kind === 'text' && !lines.at(-1).text) lines.pop()
+  try { say(`Saved \u201c${await store.savePdf({ title: it.title.trim(), lines })}\u201d to Downloads`, false, true) }
+  catch (reason) { say(`Not downloaded: ${reason}`, false, true) }
 }
 function chooseImages(id) {
   const input = document.createElement('input')
@@ -486,8 +552,44 @@ async function usable(file) {
 }
 function remove(id) {
   close()
-  change(() => { doc.current.items = doc.current.items.filter((it) => it.id !== id) })
+  const m = matrix()
+  change(() => { m.items = m.items.filter((it) => it.id !== id) })
   say('Deleted 1 item', true)
+}
+function removeArchived(m) {
+  if (sift) closeSift()
+  if (viewing === m.id) show(null)
+  else close()
+  change(() => { doc.archive = doc.archive.filter((x) => x.id !== m.id) })
+  say(`Deleted ${span(m)}`, true)
+}
+
+function openMenu(e, target, choices) {
+  e.preventDefault()
+  e.stopPropagation()
+  closeMenu()
+  const box = document.createElement('div')
+  box.className = 'menu'
+  box.setAttribute('role', 'menu')
+  for (const [label, run, risky] of choices.filter(Boolean)) {
+    const button = document.createElement('button')
+    button.setAttribute('role', 'menuitem')
+    button.textContent = label
+    if (risky) { button.className = 'risky'; button.insertAdjacentHTML('afterbegin', TRASH) }
+    button.addEventListener('click', () => { closeMenu(); run() })
+    box.append(button)
+  }
+  document.body.append(box)
+  box.style.left = clamp(e.clientX, 6, innerWidth - box.offsetWidth - 6) + 'px'
+  box.style.top = clamp(e.clientY, 6, innerHeight - box.offsetHeight - 6) + 'px'
+  target.classList.add('aimed')
+  menu = { box, target }
+}
+function closeMenu() {
+  if (!menu) return
+  menu.box.remove()
+  menu.target.classList.remove('aimed')
+  menu = null
 }
 function copyToCurrent(id) {
   const it = find(id)
@@ -506,22 +608,25 @@ function toggle(id) {
   it.done = !it.done
   save()
   paint(nodes.get(id), it)
+  if (openId === id) paint(sheet, it)
   renderSidebar()
-  move(nodes.get(id).querySelector('.check'), { transform: 'scale(0.7)' }, { transform: 'none' }, BOUNCE)
+  renderActions()
+  move((openId === id ? sheet : nodes.get(id)).querySelector('.check'), { transform: 'scale(0.7)' }, { transform: 'none' }, BOUNCE)
   tidySoon(420)
 }
 
-function itemKey(e, id, el, title) {
-  if (openId === id) {
-    if (e.key === 'Escape' || (e.key === 'Enter' && command(e))) { e.preventDefault(); e.stopPropagation(); close(); nodes.get(id)?.focus() }
-    else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); pen?.end() }
-    else if (e.key === 'Backspace' && e.target === title && !title.textContent) { e.preventDefault(); remove(id) }
-    return
-  }
+function sheetKey(e, id, title) {
+  if (e.isComposing || e.keyCode === 229) return
+  if (e.key === 'Escape' || (e.key === 'Enter' && command(e))) { e.preventDefault(); e.stopPropagation(); putAway(id) }
+  else if (e.key === 'Enter' && e.target === title) { e.preventDefault(); if (!e.repeat) pen?.begin() }
+  else if (e.key === 'Backspace' && e.target === title && !title.textContent) { e.preventDefault(); remove(id) }
+}
+
+function itemKey(e, id, el) {
   if (e.target !== el) return
   const all = [...document.querySelectorAll('.item:not(.leaving)')]
   const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
-  if (e.key === 'Enter') { e.preventDefault(); open(id) }
+  if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) open(id) }
   else if (e.key === ' ') { e.preventDefault(); toggle(id) }
   else if ((e.key === 'Backspace' || (!mac && e.key === 'Delete')) && !viewing) { e.preventDefault(); all[all.indexOf(el) + 1]?.focus(); remove(id) }
   else if (e.altKey && e.key.startsWith('Arrow') && !viewing) {
@@ -534,7 +639,7 @@ function itemKey(e, id, el, title) {
 }
 
 function startDrag(e, id, el) {
-  if (e.button || viewing || openId === id || e.target.closest('.check')) return
+  if (e.button || (mac && e.ctrlKey) || viewing || e.target.closest('.check')) return
   delete el.dataset.dragged
   const from = { x: e.clientX, y: e.clientY }
   const onMove = (ev) => {
@@ -677,14 +782,29 @@ function archive() {
   doc.current = { id: uid(), startedAt: Date.now(), items: [] }
   save()
   render({ still: true })
+  makeRow()
+  fly(flights, cellsOf(put.id), false)
+  panes.forEach((pane, i) => pane.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: BOUNCE.duration, easing: BOUNCE.easing, delay: calm ? 0 : 200 + i * 30, fill: 'backwards' }))
+  say(`Archived ${items(count)}`, true)
+}
+function clean() {
+  const done = doc.current.items.filter((it) => it.done)
+  if (!done.length || viewing) return
+  close()
+  const put = { id: uid(), startedAt: doc.current.startedAt, archivedAt: Date.now(), items: done }
+  change(() => {
+    doc.archive.unshift(put)
+    doc.current = { ...doc.current, startedAt: put.archivedAt, items: doc.current.items.filter((it) => !it.done) }
+  })
+  makeRow()
+  cellsOf(put.id).forEach((cell, q) => { if (done.some((it) => it.q === q)) move(cell, { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE) })
+  say(`Archived ${items(done.length)} you checked off`, true)
+}
+function makeRow() {
   $('past').scrollTop = 0
-  const cells = cellsOf(put.id)
   const rows = [...$('past').children]
   const drop = rows[0].offsetHeight
   rows.forEach((r, i) => i ? move(r, { transform: `translateY(${-drop}px)` }, { transform: 'none' }, SOFT) : r.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], calm ? 1 : 420))
-  fly(flights, cells, false)
-  panes.forEach((pane, i) => pane.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: BOUNCE.duration, easing: BOUNCE.easing, delay: calm ? 0 : 200 + i * 30, fill: 'backwards' }))
-  say(`Archived ${items(count)}`, true)
 }
 const cellsOf = (id) => [...document.querySelectorAll(`.row[data-id="${id}"] .glyph i`)]
 function capture() {
@@ -868,7 +988,19 @@ function closeSift() {
   }
 }
 
-addEventListener('pointerdown', (e) => { if (openId && !e.target.closest(`[data-id="${openId}"]`)) close() })
+addEventListener('pointerdown', (e) => { if (menu && !menu.box.contains(e.target)) closeMenu() }, true)
+addEventListener('wheel', closeMenu, { passive: true })
+addEventListener('resize', closeMenu)
+addEventListener('blur', closeMenu)
+addEventListener('keydown', (e) => {
+  if (!menu) return
+  const buttons = [...menu.box.children]
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key]
+  if (step) buttons.at((buttons.indexOf(document.activeElement) + (step < 0 && !menu.box.contains(document.activeElement) ? 0 : step)) % buttons.length).focus()
+  else if (/^(Enter| )$/.test(e.key) && menu.box.contains(document.activeElement)) document.activeElement.click()
+  else closeMenu()
+  if (step || /^(Enter| |Escape)$/.test(e.key)) { e.preventDefault(); e.stopPropagation() }
+}, true)
 addEventListener('keydown', (e) => {
   if (!store.menu && command(e) && e.key.toLowerCase() === 'z' && (pen?.focused() || !typing())) { e.preventDefault(); COMMANDS[e.shiftKey ? 'redo' : 'undo'](); return }
   const shortcut = store.menu && !mac && e.ctrlKey && !e.altKey && SHORTCUTS[(e.shiftKey ? 'shift+' : '') + e.key.toLowerCase()]
@@ -880,7 +1012,8 @@ addEventListener('keydown', (e) => {
   } else if (e.key === 'Escape') openId ? close() : grown !== null && grow(null)
 })
 $('archive').addEventListener('click', archive)
-$('cleanUp').addEventListener('click', startSift)
+$('clean').addEventListener('click', clean)
+$('prune').addEventListener('click', startSift)
 $('stop').addEventListener('click', closeSift)
 $('no').addEventListener('click', () => decide(-1))
 $('yes').addEventListener('click', () => decide(1))
@@ -909,11 +1042,12 @@ const COMMANDS = {
   undo: () => pen?.focused() ? pen.undo() : typing() ? document.execCommand('undo') : undo(),
   redo: () => pen?.focused() ? pen.redo() : typing() ? document.execCommand('redo') : !sift && redo(),
   new: () => { if (sift) closeSift(); show(null); close(); lists[0].querySelector('input').focus() },
-  clean: () => { if (!sift) { show(null); startSift() } },
+  clean: () => { if (sift) closeSift(); show(null); clean() },
+  prune: () => { if (!sift) { show(null); startSift() } },
   archive: () => { if (sift) closeSift(); show(null); archive() },
   quit: () => store.quit(),
 }
-const SHORTCUTS = { n: 'new', k: 'clean', 'shift+a': 'archive', z: 'undo', 'shift+z': 'redo', y: 'redo', w: 'quit', q: 'quit' }
+const SHORTCUTS = { n: 'new', k: 'prune', 'shift+k': 'clean', 'shift+a': 'archive', z: 'undo', 'shift+z': 'redo', y: 'redo', w: 'quit', q: 'quit' }
 
 buildPanes()
 store.connect({

@@ -32,9 +32,13 @@
     <div class="bar" id="bar" data-tauri-drag-region>
       <div class="say" id="say" role="status"></div>
       <div class="actions">
-        <button class="pill" id="cleanUp" title="Go through every item and keep it or remove it">
+        <button class="pill" id="clean" title="Archive everything checked off and keep the rest">
+          <svg viewBox="0 0 16 16"><path d="M5 6.4V4.6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1.8"/><rect x="1.9" y="6.4" width="12.2" height="3.3" rx="1.2"/><path d="M3.5 9.7v3.5M6.5 9.7v2.7M9.5 9.7v3.5M12.5 9.7v2.7"/></svg>
+          Clean
+        </button>
+        <button class="pill" id="prune" title="Go through every item and keep it or remove it">
           <svg viewBox="0 0 16 16"><rect x="4.7" y="2" width="8.6" height="10" rx="2" transform="rotate(8 9 7)"/><path d="M3.6 5.2 2.5 5.5a1.4 1.4 0 0 0-1 1.7l1.5 5.6a1.4 1.4 0 0 0 1.7 1l3-.8"/></svg>
-          Clean up
+          Prune
         </button>
         <button class="pill" id="archive" title="Put this matrix away and start an empty one">
           <svg viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1.1"/><path d="M3 6v5.8A1.6 1.6 0 0 0 4.6 13.4h6.8a1.6 1.6 0 0 0 1.6-1.6V6M6.5 8.8h3"/></svg>
@@ -43,7 +47,7 @@
       </div>
     </div>
 
-    <div class="sift" id="sift" tabindex="-1" role="dialog" aria-label="Clean up">
+    <div class="sift" id="sift" tabindex="-1" role="dialog" aria-label="Prune">
       <div class="count" id="count"></div>
       <div class="deck" id="deck"></div>
       <div class="choices">

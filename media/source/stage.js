@@ -24,7 +24,7 @@ const WORDS = [
   { text: 'Do this', in: 3.75, out: 5.85, x: 212, y: 134, size: 180, align: 'left' },
   { text: 'Not this', in: 4.55, out: 5.9, x: 1712, y: 134, size: 180, align: 'right' },
   { text: 'Drag it', in: 5.98, out: 7.72, x: 960, y: 134, size: 190, align: 'center' },
-  { text: 'Clean up', in: 7.85, out: 8.9, x: 960, y: 134, size: 190, align: 'center' },
+  { text: 'Prune', in: 7.85, out: 8.9, x: 960, y: 134, size: 190, align: 'center' },
   { text: 'Remove', in: 9.08, out: 11.95, x: 1123, y: 134, size: 180, align: 'right', bump: -1 },
   { text: 'Keep', in: 9.15, out: 12, x: 1223, y: 134, size: 180, align: 'left', bump: 1 },
   { text: 'Done', in: 12.35, out: 13.6, x: 960, y: 134, size: 190, align: 'center' },
@@ -53,7 +53,7 @@ const tap = (title) => (from) => by(5, 6)(box(title)(from))
 const MOVES = [
   { from: 5.75, to: 6.4, go: (p) => by(130, 6)(box('Do my taxes')(p)) },
   { from: 6.6, to: 7.42, go: at(420, 72), bend: -40 },
-  { from: 7.75, to: 8.3, go: app('#cleanUp'), bend: 30 },
+  { from: 7.75, to: 8.3, go: app('#prune'), bend: 30 },
   { from: 8.55, to: 9.15, go: app('#deck') },
   { from: 9.4, to: 9.8, go: by(170, -8) },
   { from: 9.88, to: 10.15, go: app('#deck') },

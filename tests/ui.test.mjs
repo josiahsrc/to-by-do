@@ -47,7 +47,7 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     await page.evaluate(([key, source]) => localStorage.setItem(key, JSON.stringify({ current: { id: 'm', startedAt: 1, items: [{ id: 'a', q: 0, title: 'Trip', notes: source, done: false }] }, archive: [] })), [KEY, source])
     await page.reload()
     await page.locator('.item .title').click()
-    await press('Enter')
+    await page.locator('.sheet .line').last().click({ position: { x: 400, y: 12 } })
   }
   const paste = (parts) => page.evaluate((parts) => {
     const data = new DataTransfer()
@@ -75,25 +75,25 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     await press('Escape')
     assert.deepEqual(await titles(), ['One', 'Two'])
   })
-  works('Clean up choices survive closing the app halfway', async () => {
+  works('Prune choices survive closing the app halfway', async () => {
     await add('One', 'Two', 'Three')
-    await page.locator('#cleanUp').click()
+    await page.locator('#prune').click()
     await press('ArrowLeft'); await pause()
     await press('ArrowRight'); await pause()
     assert.deepEqual(await titles(), ['Two', 'Three'])
     await page.reload()
     assert.deepEqual(await page.locator('.item .title').allTextContents(), ['Two', 'Three'])
   })
-  works('going back a card in Clean up restores the item', async () => {
+  works('going back a card in Prune restores the item', async () => {
     await add('One', 'Two')
-    await page.locator('#cleanUp').click()
+    await page.locator('#prune').click()
     await press('ArrowLeft'); await pause()
     assert.deepEqual(await titles(), ['Two'])
     await press(`${command}+z`)
     assert.deepEqual(await titles(), ['One', 'Two'])
   })
 
-  works('dash and space makes a list, Enter continues it, Enter twice ends it', async () => {
+  works('dash and space makes a list, Enter continues it, twice ends it', async () => {
     await openNotes()
     await type('- socks'); await press('Enter'); await type('charger'); await press('Enter', 'Enter'); await type('done')
     assert.equal(await notes(), '- socks\n- charger\ndone')
@@ -113,8 +113,9 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     await openNotes()
     await type('[] passport'); await press('Enter'); await type('visa')
     assert.equal(await notes(), '- [ ] passport\n- [ ] visa')
-    await page.locator('.item.open .line').first().click({ position: { x: 8, y: 10 } })
+    await page.locator('.sheet .line').first().click({ position: { x: 8, y: 10 } })
     assert.equal(await notes(), '- [x] passport\n- [ ] visa')
+    assert.deepEqual(await page.locator('.sheet .line').evaluateAll((all) => all.map((el) => getComputedStyle(el).textDecorationLine)), ['line-through', 'none'])
     await type('!')
     assert.equal(await notes(), '- [x] passport\n- [ ] visa!')
   })
@@ -176,14 +177,14 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
   works('a pasted picture shows, saves, and can be removed', async () => {
     await openNotes('look')
     await paste({ png: PIXEL })
-    await page.locator('.item.open .line img').waitFor()
+    await page.locator('.sheet .line img').waitFor()
     assert.match(await notes(), /^look\n!\[\]\(data:image\/png;base64,[^)]+\)\n$/)
     await type('after')
     assert.match(await notes(), /\)\nafter$/)
     await press('Escape')
     await page.reload()
     await page.locator('.item .title').click()
-    const image = page.locator('.item.open .line img')
+    const image = page.locator('.sheet .line img')
     assert.equal(await image.evaluate((img) => img.naturalWidth), 10)
     await image.click()
     await press('Backspace')
@@ -204,7 +205,7 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     assert.equal(await notes(), 'lookwords')
     for (const parts of [{}, { 'text/html': '<img src="https://example.com/a.png">' }]) {
       await paste(parts)
-      await page.locator('.item.open .line img').waitFor()
+      await page.locator('.sheet .line img').waitFor()
       assert.match(await notes(), /^lookwords\n!\[\]\(data:image\/png;base64,[^)]+\)\n$/)
       await press('Control+z')
       assert.equal(await notes(), 'lookwords')
@@ -215,7 +216,7 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     const chooser = page.waitForEvent('filechooser')
     await page.locator('.tools [data-do="image"]').click()
     await (await chooser).setFiles({ name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(PIXEL, 'base64') })
-    await page.locator('.item.open .line img').waitFor()
+    await page.locator('.sheet .line img').waitFor()
     assert.match(await notes(), /^!\[\]\(data:image\/png/)
   })
   works('lists pasted from a web page stay lists', async () => {
@@ -235,7 +236,7 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     await openNotes(old)
     await type('.')
     assert.equal(await notes(), old + '.')
-    assert.equal(await page.locator('.item.open .line').nth(2).textContent(), 'C:\\temp 2 * 3 * 4 snake_case **not bold**')
+    assert.equal(await page.locator('.sheet .line').nth(2).textContent(), 'C:\\temp 2 * 3 * 4 snake_case **not bold**')
   })
   works('whatever is saved reads back the same', async () => {
     const strange = await page.evaluate(() => {
@@ -255,10 +256,139 @@ for (const engine of (process.env.ENGINES || 'chromium,webkit').split(',')) desc
     })
     assert.equal(strange, undefined)
   })
-  works('Clean up shows notes with their lists', async () => {
+  works('Prune shows notes with their lists', async () => {
     await openNotes('- [ ] a\n- [x] b')
     await press('Escape')
-    await page.locator('#cleanUp').click()
+    await page.locator('#prune').click()
     assert.equal(await page.locator('.card .line[data-kind="todo"]').count(), 2)
+  })
+  const PICTURE = `![](data:image/png;base64,${PIXEL})`
+  const settle = () => page.waitForFunction(() => !document.querySelector('.sheet'))
+  works('Enter and Shift+Enter make new lines, Escape and the X close', async () => {
+    await openNotes('one')
+    await press('Enter'); await type('two'); await press('Shift+Enter'); await type('three')
+    assert.equal(await notes(), 'one\ntwo\nthree')
+    await page.locator('.sheet .title').click()
+    await press('Enter'); await type('zero')
+    assert.equal(await notes(), 'zero\none\ntwo\nthree')
+    assert.deepEqual(await titles(), ['Trip'])
+    await page.locator('.shut').click(); await settle()
+    await page.locator('.item').click()
+    await press('Escape'); await settle()
+    assert.equal(await notes(), 'zero\none\ntwo\nthree')
+  })
+  works('clicking anywhere on the page puts the cursor at the nearest text', async () => {
+    await openNotes(`one\n- two\n${PICTURE}\nafter`)
+    await pause(500)
+    const spots = await page.evaluate(() => {
+      const box = (el) => el.getBoundingClientRect().toJSON()
+      return { page: box(document.querySelector('.sheet .page')), title: box(document.querySelector('.sheet .title')), lines: [...document.querySelectorAll('.sheet .line')].map(box) }
+    })
+    const left = spots.page.left + 12, right = spots.page.right - 12
+    const middle = (box) => box.top + box.height / 2
+    const [one, two, image, after] = spots.lines
+    for (const [x, y, want] of [
+      [left, middle(one), 'Xone\n- two\nIMG\nafter'],
+      [right, middle(one), 'oneX\n- two\nIMG\nafter'],
+      [left, middle(two), 'one\n- Xtwo\nIMG\nafter'],
+      [right, middle(two), 'one\n- twoX\nIMG\nafter'],
+      [right, middle(image), 'one\n- two\nIMG\nXafter'],
+      [image.right - 20, middle(image), 'one\n- two\nIMG\nXafter'],
+      [right, middle(after), 'one\n- two\nIMG\nafterX'],
+      [left + 60, spots.page.bottom - 90, 'one\n- two\nIMG\nafterX'],
+    ]) {
+      assert.equal(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]), 'text')
+      await page.mouse.click(x, y)
+      await type('X')
+      assert.equal((await notes()).replace(PICTURE, 'IMG'), want)
+      await press('Backspace')
+    }
+    await page.locator('.sheet .line img').click()
+    assert.equal(await page.locator('.line[data-picked]').count(), 1)
+    await page.mouse.click(right, middle(spots.title))
+    await type('s')
+    assert.deepEqual(await titles(), ['Trips'])
+    await page.mouse.move(right, middle(two)); await page.mouse.down(); await page.mouse.move(left, middle(one), { steps: 4 }); await page.mouse.up()
+    await type('Z')
+    assert.equal((await notes()).replace(PICTURE, 'IMG'), 'Z\nIMG\nafter')
+  })
+  works('a long note runs edge to edge and its end clears the buttons', async () => {
+    await openNotes(Array.from({ length: 60 }, (_, i) => `line ${i}`).join('\n'))
+    await pause(700)
+    const edges = () => page.evaluate(() => ['.sheet', '.sheet .page', '.foot button', '.sheet .line:last-child'].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()))
+    const [sheet, area, button, last] = await edges()
+    assert.deepEqual([area.top, area.bottom], [sheet.top, sheet.bottom])
+    assert.ok(last.bottom <= button.top)
+  })
+  works('right-clicking an item deletes it, here or in the archive', async () => {
+    await add('One', 'Two', 'Three')
+    await page.locator('.item').nth(1).click({ button: 'right' })
+    assert.deepEqual(await titles(), ['One', 'Two', 'Three'])
+    await press('Escape')
+    assert.equal(await page.locator('.menu').count(), 0)
+    await page.locator('.item').nth(1).click({ button: 'right' })
+    await page.locator('.menu button', { hasText: 'Delete' }).click()
+    assert.deepEqual(await titles(), ['One', 'Three'])
+    await page.locator('#say button').click()
+    assert.deepEqual(await titles(), ['One', 'Two', 'Three'])
+    await page.locator('#archive').click()
+    const archived = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)).archive.map((m) => m.items.map((it) => it.title)), KEY)
+    await page.locator('#past .row').click()
+    await page.locator('.item').first().click({ button: 'right' })
+    await page.locator('.menu button', { hasText: 'Delete' }).click()
+    assert.deepEqual(await archived(), [['Two', 'Three']])
+    await page.locator('#past .row').click({ button: 'right' })
+    await page.locator('.menu button', { hasText: 'Delete' }).click()
+    assert.deepEqual(await archived(), [])
+    await page.locator('#say button').click()
+    assert.deepEqual(await archived(), [['Two', 'Three']])
+  })
+  works('an open note fills the page and gives it back', async () => {
+    await openNotes('one')
+    await pause(700)
+    const [sheet, main] = await page.evaluate(() => ['.sheet', '#main'].map((name) => document.querySelector(name).getBoundingClientRect().toJSON()))
+    assert.ok(sheet.width >= main.width - 16 && sheet.height >= main.height - 16)
+    assert.equal(await page.locator('#board').evaluate((el) => getComputedStyle(el).opacity), '0')
+    await page.locator('.shut').click(); await settle(); await pause()
+    assert.equal(await page.locator('#board').evaluate((el) => getComputedStyle(el).opacity), '1')
+    await page.locator('.item').click()
+    await press('Escape', 'Enter', 'Escape'); await settle()
+    assert.equal(await page.locator('#bar #say').count(), 1)
+  })
+  works('an item can be checked off from its open note', async () => {
+    await openNotes('one')
+    await page.locator('.sheet .check').click()
+    assert.equal((await saved())[0].done, true)
+    await press('Escape'); await settle()
+    assert.equal(await page.locator('.item.done').count(), 1)
+  })
+  works('pictures show at full strength', async () => {
+    await openNotes(PICTURE)
+    await pause(700)
+    const faded = () => page.evaluate(() => { let el = document.querySelector('.line img'); for (; el; el = el.parentElement) if (getComputedStyle(el).opacity !== '1') return el.className })
+    assert.equal(await faded(), undefined)
+  })
+  works('Download hands over the note with its lists and pictures', async () => {
+    await openNotes(`- [x] <b>a</b>b\n${PICTURE}`)
+    await page.evaluate(() => { store.savePdf = async (note) => { window.sent = note; return '<i>Trip.pdf' } })
+    await page.locator('.save').click()
+    await page.locator('.say', { hasText: 'Saved \u201c<i>Trip.pdf\u201d to Downloads' }).waitFor()
+    const { title, lines } = await page.evaluate(() => window.sent)
+    assert.equal(title, 'Trip')
+    assert.deepEqual(lines.map(({ kind, done, runs, src }) => [kind, done, runs, src]), [
+      ['todo', true, [{ bits: 1, text: 'a' }, { bits: 0, text: 'b' }], undefined],
+      ['image', false, [], PICTURE.slice(4, -1)],
+    ])
+  })
+  works('Clean archives what is checked off and keeps the rest', async () => {
+    await add('One', 'Two', 'Three')
+    assert.equal(await page.locator('#clean').isDisabled(), true)
+    await page.locator('.item .check').nth(1).click()
+    await page.locator('#clean').click()
+    const all = () => page.evaluate((key) => { const doc = JSON.parse(localStorage.getItem(key)); return [doc.current, ...doc.archive].map((m) => m.items.map((it) => it.title)) }, KEY)
+    assert.deepEqual(await all(), [['One', 'Three'], ['Two']])
+    assert.equal(await page.locator('#past .row').count(), 1)
+    await page.locator('#say button').click()
+    assert.deepEqual(await all(), [['One', 'Two', 'Three']])
   })
 })
