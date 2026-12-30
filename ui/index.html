@@ -9,11 +9,18 @@
 <body>
 
 <div class="window" id="window">
-  <nav class="sidebar" data-tauri-drag-region aria-label="Matrices">
-    <div class="lights" data-tauri-drag-region></div>
-    <div id="now"></div>
-    <h2 id="pastTitle">Archive</h2>
-    <div class="past scroller" id="past"></div>
+  <nav class="sidebar" data-tauri-drag-region aria-label="Boards">
+    <div class="lights" data-tauri-drag-region>
+      <button class="plus" id="addBoard" title="Add a board" aria-label="Add a board"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+    </div>
+    <div class="rows scroller" id="boards"></div>
+    <div class="shelf" id="shelf" hidden>
+      <button class="back" id="back" title="Back to your boards"><svg viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg><b></b></button>
+      <div id="now"></div>
+      <h2>Archive</h2>
+      <p id="none">Nothing archived yet</p>
+      <div class="rows scroller" id="past"></div>
+    </div>
     <button class="row update" id="update" hidden>
       <span class="badge"><svg viewBox="0 0 16 16"><path d="M8 3v9M4.2 8.4 8 12.2l3.8-3.8"/></svg></span>
       <span><b></b><small></small></span>
@@ -44,7 +51,7 @@
           <svg viewBox="0 0 16 16"><rect x="4.7" y="2" width="8.6" height="10" rx="2" transform="rotate(8 9 7)"/><path d="M3.6 5.2 2.5 5.5a1.4 1.4 0 0 0-1 1.7l1.5 5.6a1.4 1.4 0 0 0 1.7 1l3-.8"/></svg>
           Prune
         </button>
-        <button class="pill" id="archive" title="Put this matrix away and start an empty one">
+        <button class="pill" id="archive" title="Put this list in the board’s archive and start an empty one">
           <svg viewBox="0 0 16 16"><rect x="1.8" y="2.6" width="12.4" height="3.4" rx="1.1"/><path d="M3 6v5.8A1.6 1.6 0 0 0 4.6 13.4h6.8a1.6 1.6 0 0 0 1.6-1.6V6M6.5 8.8h3"/></svg>
           Archive
         </button>

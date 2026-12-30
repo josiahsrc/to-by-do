@@ -34,9 +34,14 @@ root.style.setProperty('--spring-ms', SNAP.duration + 'ms')
 root.style.setProperty('--bounce', BOUNCE.easing)
 root.style.setProperty('--bounce-ms', BOUNCE.duration + 'ms')
 
-const blank = () => ({ current: { id: uid(), startedAt: Date.now(), items: [] }, archive: [] })
+const newMatrix = () => ({ id: uid(), startedAt: Date.now(), items: [] })
+const newBoard = (name) => ({ id: uid(), name, current: newMatrix(), archive: [] })
+const newDoc = (first = newBoard('My board')) => ({ open: first.id, boards: [first] })
+// Before boards, the saved file was one board's lists with no name.
+const adopt = (saved) => saved.boards ? saved : newDoc({ ...newBoard('My board'), ...saved })
 
-let doc = blank()
+let doc = newDoc()
+let inArchive = false
 let viewing = null
 let openId = null
 let openSnapshot = null
@@ -47,6 +52,7 @@ let undoStack = []
 let redoStack = []
 let sift = null
 let drag = null
+let lent = null // the drag that has the boards showing in place of the archive
 let grown = null
 const nodes = new Map()
 const panes = [...document.querySelectorAll('.pane')].sort((a, b) => a.dataset.q - b.dataset.q)
@@ -56,15 +62,17 @@ const titlesIn = (text) => text.split('\n').map((t) => t.replace(/^\s*([-*•]\s
 const newItem = (q, title, notes = '') => ({ id: uid(), q, title, notes, done: false })
 function finished() {
   const typed = lists.flatMap((list, q) => titlesIn(list.querySelector('input').value).map((title) => newItem(q, title)))
-  const kept = doc.current.items.filter((it) => !sift?.removed.includes(it.id))
-  return { ...doc, current: { ...doc.current, items: [...kept, ...typed] } }
+  const { current } = board()
+  const kept = current.items.filter((it) => !sift?.removed.includes(it.id))
+  return { ...doc, boards: doc.boards.map((b) => b.id === doc.open ? { ...b, current: { ...current, items: [...kept, ...typed] } } : b) }
 }
+const board = () => doc.boards.find((b) => b.id === doc.open)
 const save = () => store.save(finished())
-const matrix = () => (viewing && doc.archive.find((m) => m.id === viewing)) || doc.current
+const matrix = () => (viewing && board().archive.find((m) => m.id === viewing)) || board().current
 const find = (id) => matrix().items.find((it) => it.id === id)
 const ordered = (m, q) => {
   const mine = m.items.filter((it) => it.q === q)
-  return m === doc.current ? mine : doneLast(mine)
+  return m === board().current ? mine : doneLast(mine)
 }
 const doneLast = (list) => [...list.filter((it) => !it.done), ...list.filter((it) => it.done)]
 
@@ -78,15 +86,15 @@ function tidy() {
   if (drag || sift) return
   const busy = openId && !viewing ? find(openId)?.q : null
   const next = [0, 1, 2, 3].flatMap((q) => {
-    const mine = doc.current.items.filter((it) => it.q === q)
+    const mine = board().current.items.filter((it) => it.q === q)
     return q === hovered || q === busy ? mine : doneLast(mine)
   })
   const moved = [0, 1, 2, 3].some((q) => {
-    const was = doc.current.items.filter((it) => it.q === q)
+    const was = board().current.items.filter((it) => it.q === q)
     return next.filter((it) => it.q === q).some((it, i) => it !== was[i])
   })
   if (!moved) return
-  doc.current.items = next
+  board().current.items = next
   save()
   if (!viewing) render()
 }
@@ -206,7 +214,7 @@ function hint(el, n) {
 function addItems(q, text) {
   const titles = titlesIn(text)
   if (!titles.length) return
-  change(() => doc.current.items.push(...titles.map((title) => newItem(q, title))))
+  change(() => board().current.items.push(...titles.map((title) => newItem(q, title))))
   const add = lists[q].querySelector('.add')
   add.scrollIntoView({ block: 'nearest' })
   setTimeout(() => add.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 120)
@@ -302,6 +310,7 @@ function render({ still = false } = {}) {
   $('main').classList.toggle('readonly', !!viewing)
   const before = new Map()
   if (!still) for (const [id, el] of nodes) before.set(id, { rect: el.getBoundingClientRect(), list: el.parentElement })
+  else document.querySelectorAll('.pane .leaving').forEach((el) => el.remove())
   const live = new Set(m.items.map((it) => it.id))
   for (const [id, el] of nodes) {
     if (live.has(id)) continue
@@ -330,7 +339,7 @@ function render({ still = false } = {}) {
   renderActions()
 }
 function renderActions() {
-  const { items } = doc.current
+  const { items } = board().current
   $('archive').disabled = !items.length
   $('clean').disabled = !items.some((it) => it.done)
   $('prune').disabled = !items.some((it) => !it.done)
@@ -369,28 +378,67 @@ const span = (m) => {
   if (a.toDateString() === b.toDateString()) return day(b)
   return a.getMonth() === b.getMonth() ? `${day(a)} \u2013 ${b.getDate()}` : `${day(a)} \u2013 ${day(b)}`
 }
-function glyph(m) {
-  return `<span class="glyph" aria-hidden="true">${[0, 1, 2, 3].map((q) => {
-    const n = m.items.filter((it) => it.q === q).length
-    return `<i data-q="${q}" style="--fill:${n ? 0.4 + 0.6 * Math.min(n, 5) / 5 : 0.16}"></i>`
-  }).join('')}</span>`
-}
-function row(m, current) {
+function buildRow(id, press) {
   const el = document.createElement('button')
-  const done = m.items.filter((it) => it.done).length
-  const total = m.items.length
-  el.className = current ? 'row now' : 'row'
-  el.dataset.id = m.id
-  el.setAttribute('aria-current', current ? !viewing : viewing === m.id)
-  el.innerHTML = `${glyph(m)}<span><b>${current ? 'Current' : span(m)}</b><small>${total ? `${done} of ${total} done` : 'Empty'}</small></span>`
-  el.addEventListener('click', () => show(current ? null : m.id))
-  if (!current) el.addEventListener('contextmenu', (e) => openMenu(e, el, [['Delete', () => removeArchived(m), true]]))
+  el.className = 'row'
+  el.dataset.id = id
+  el.innerHTML = `<span class="glyph" aria-hidden="true">${[0, 1, 2, 3].map((q) => `<i data-q="${q}"></i>`).join('')}</span><span><b></b><small></small></span>`
+  el.addEventListener('click', press)
   return el
 }
+function paintRow(el, m, name, chosen) {
+  const done = m.items.filter((it) => it.done).length
+  const total = m.items.length
+  el.querySelectorAll('.glyph i').forEach((cell, q) => {
+    const n = m.items.filter((it) => it.q === q).length
+    cell.style.setProperty('--fill', n ? 0.4 + 0.6 * Math.min(n, 5) / 5 : 0.16)
+  })
+  relabel(el.querySelector('b'), name)
+  relabel(el.querySelector('small'), total ? `${done} of ${total} done` : 'Empty')
+  el.setAttribute('aria-current', chosen)
+}
+function buildBoard({ id }) {
+  const el = document.createElement('div')
+  el.className = 'slot'
+  el.dataset.id = id
+  el.innerHTML = '<button class="more" title="More" aria-label="More" aria-haspopup="menu"><svg viewBox="0 0 16 16"><path d="M3.4 8h.01M8 8h.01M12.6 8h.01"/></svg></button>'
+  el.prepend(buildRow(id, () => visit(id)))
+  const more = el.querySelector('.more')
+  const choices = () => [
+    ['View archive', () => visit(id, true)],
+    ['Rename', () => rename(id)],
+    doc.boards.length > 1 && ['Delete', () => removeBoard(id), true],
+  ]
+  more.addEventListener('click', (e) => menu?.button === more ? closeMenu() : openMenu(e, el, choices(), more))
+  el.addEventListener('contextmenu', (e) => { if (!e.target.matches('input')) openMenu(e, el, choices()) })
+  return el
+}
+function buildArchived(m) {
+  const el = buildRow(m.id, () => show(m.id))
+  el.addEventListener('contextmenu', (e) => openMenu(e, el, [['Delete', () => removeArchived(m), true]]))
+  return el
+}
+// WebKit drops a click when what was pressed is replaced before release, so rows and unchanged labels stay put.
+const relabel = (el, text) => { if (el.textContent !== text) el.textContent = text }
+function fill(box, list, build, paint) {
+  const had = new Map([...box.children].map((el) => [el.dataset.id, el]))
+  const rows = list.map((it) => had.get(it.id) || build(it))
+  for (const el of had.values()) if (!rows.includes(el)) el.remove()
+  rows.forEach((el, i) => {
+    paint(el, list[i])
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null)
+  })
+}
 function renderSidebar() {
-  $('now').replaceChildren(row(doc.current, true))
-  $('past').replaceChildren(...doc.archive.map((m) => row(m, false)))
-  $('pastTitle').hidden = !doc.archive.length
+  const { name, current, archive } = board()
+  const shelf = inArchive && !lent
+  $('boards').hidden = $('addBoard').hidden = shelf
+  $('shelf').hidden = !shelf
+  fill($('boards'), doc.boards, buildBoard, (el, b) => paintRow(el.firstElementChild, b.current, b.name, b.id === doc.open))
+  fill($('now'), [current], ({ id }) => buildRow(id, () => show(null)), (el, m) => paintRow(el, m, 'Current', !viewing))
+  fill($('past'), archive, buildArchived, (el, m) => paintRow(el, m, span(m), viewing === m.id))
+  $('back').querySelector('b').textContent = name
+  $('none').hidden = archive.length > 0
 }
 
 function show(id) {
@@ -398,6 +446,10 @@ function show(id) {
   close()
   if (viewing === id) return
   viewing = id
+  arrive()
+  if (viewing) sayWhen()
+}
+function arrive() {
   grown = null
   hush()
   render({ still: true })
@@ -406,7 +458,81 @@ function show(id) {
     list.animate([{ opacity: 0 }, { opacity: 1 }], 140)
     move(list, { transform: 'scale(0.975)' }, { transform: 'none' }, SNAP)
   })
-  if (viewing) sayWhen()
+}
+function visit(id, archive = false) {
+  if (sift) closeSift()
+  close()
+  const arriving = id !== doc.open || viewing
+  const turning = archive !== inArchive
+  tidy()
+  doc.open = id
+  inArchive = archive
+  viewing = null
+  save()
+  if (arriving) arrive()
+  else renderSidebar()
+  if (turning) turn(archive)
+}
+function turn(archive) {
+  const side = $(archive ? 'shelf' : 'boards')
+  side.animate([{ opacity: 0 }, { opacity: 1 }], 140)
+  move(side, { transform: `translateX(${archive ? 14 : -14}px)` }, { transform: 'none' }, SNAP)
+}
+const slotOf = (id) => $('boards').querySelector(`.slot[data-id="${id}"]`)
+function addBoard() {
+  if (sift) closeSift()
+  close()
+  remember()
+  const fresh = newBoard('New board')
+  doc.boards.push(fresh)
+  visit(fresh.id)
+  pop(slotOf(fresh.id))
+  rename(fresh.id, true)
+}
+function rename(id, fresh = false) {
+  const slot = slotOf(id)
+  const target = doc.boards.find((b) => b.id === id)
+  const was = target.name
+  const snapshot = JSON.stringify(doc)
+  const input = Object.assign(document.createElement('input'), { className: 'name', value: was, maxLength: 60, spellcheck: false, autocomplete: 'off' })
+  input.setAttribute('aria-label', 'Board name')
+  const typed = () => input.value.trim() || was
+  let over = false
+  const finish = (name) => {
+    if (over) return
+    over = true
+    slot.classList.remove('naming')
+    input.remove()
+    target.name = name
+    if (!fresh && name !== was) remember(snapshot)
+    save()
+    renderSidebar()
+  }
+  input.addEventListener('input', () => { target.name = typed(); save() })
+  input.addEventListener('blur', () => finish(typed()))
+  input.addEventListener('keydown', (e) => {
+    if (e.isComposing || e.keyCode === 229 || !/^(Enter|Escape)$/.test(e.key)) return
+    e.preventDefault()
+    e.stopPropagation()
+    finish(e.key === 'Enter' ? typed() : was)
+  })
+  slot.classList.add('naming')
+  slot.append(input)
+  input.focus()
+  input.select()
+  slot.scrollIntoView({ block: 'nearest' })
+}
+function removeBoard(id) {
+  if (sift) closeSift()
+  close()
+  remember()
+  const at = doc.boards.findIndex((b) => b.id === id)
+  const { name } = doc.boards[at]
+  if (id === doc.open) visit((doc.boards[at + 1] || doc.boards[at - 1]).id)
+  doc.boards = doc.boards.filter((b) => b.id !== id)
+  save()
+  renderSidebar()
+  say(`Deleted ${name}`, true)
 }
 
 let hushTimer
@@ -461,7 +587,7 @@ function close() {
     it.title = it.title.trim()
     it.notes = trimNotes(it.notes)
     if (JSON.stringify(doc) !== openSnapshot) remember(openSnapshot)
-    if (!it.title) doc.current.items = doc.current.items.filter((x) => x.id !== id)
+    if (!it.title) board().current.items = board().current.items.filter((x) => x.id !== id)
     save()
     render({ still: true })
     tidySoon(ZOOM.duration + 140)
@@ -529,7 +655,7 @@ async function addImages(id, files) {
   }
   if (!sources.length) return
   if (pen === mine) { mine.insertImages(sources); return }
-  const it = doc.current.items.find((x) => x.id === id)
+  const it = doc.boards.flatMap((b) => b.current.items).find((x) => x.id === id)
   if (it) change(() => { it.notes = [it.notes, ...sources.map((src) => `![](${src})`)].filter(Boolean).join('\n') })
 }
 // WebKitGTK leaves a copied picture out of the paste event, so ask the clipboard for it.
@@ -560,11 +686,11 @@ function removeArchived(m) {
   if (sift) closeSift()
   if (viewing === m.id) show(null)
   else close()
-  change(() => { doc.archive = doc.archive.filter((x) => x.id !== m.id) })
+  change(() => { board().archive = board().archive.filter((x) => x.id !== m.id) })
   say(`Deleted ${span(m)}`, true)
 }
 
-function openMenu(e, target, choices) {
+function openMenu(e, target, choices, button) {
   e.preventDefault()
   e.stopPropagation()
   closeMenu()
@@ -580,10 +706,11 @@ function openMenu(e, target, choices) {
     box.append(button)
   }
   document.body.append(box)
-  box.style.left = clamp(e.clientX, 6, innerWidth - box.offsetWidth - 6) + 'px'
-  box.style.top = clamp(e.clientY, 6, innerHeight - box.offsetHeight - 6) + 'px'
+  const under = button?.getBoundingClientRect()
+  box.style.left = clamp(under ? under.left : e.clientX, 6, innerWidth - box.offsetWidth - 6) + 'px'
+  box.style.top = clamp(under ? under.bottom + 4 : e.clientY, 6, innerHeight - box.offsetHeight - 6) + 'px'
   target.classList.add('aimed')
-  menu = { box, target }
+  menu = { box, target, button }
 }
 function closeMenu() {
   if (!menu) return
@@ -595,10 +722,10 @@ function copyToCurrent(id) {
   const it = find(id)
   close()
   remember()
-  doc.current.items.push(newItem(it.q, it.title, it.notes))
+  board().current.items.push(newItem(it.q, it.title, it.notes))
   save()
   render()
-  move(document.querySelector('.now .glyph'), { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE)
+  move($('now').querySelector('.glyph'), { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE)
   say('Copied to Current', true)
 }
 function toggle(id) {
@@ -639,7 +766,7 @@ function itemKey(e, id, el) {
 }
 
 function startDrag(e, id, el) {
-  if (e.button || (mac && e.ctrlKey) || viewing || e.target.closest('.check')) return
+  if (e.button || (mac && e.ctrlKey) || e.target.closest('.check')) return
   delete el.dataset.dragged
   const from = { x: e.clientX, y: e.clientY }
   const onMove = (ev) => {
@@ -673,8 +800,14 @@ function lift(id, el, from) {
   el.classList.add('held')
   el.dataset.dragged = '1'
   document.body.classList.add('dragging')
-  drag = { id, el, ghost, snapshot: JSON.stringify(doc), px: from.x, py: from.y, gx: from.x - rect.left, gy: from.y - rect.top, h: rect.height, x: rect.left, y: rect.top, vx: 0, vy: 0, tilt: 0, size: 1, sizeV: 0, landing: false }
+  drag = { id, el, ghost, from: find(id).q, next: el.nextElementSibling, q: null, aside: false, into: null, snapshot: JSON.stringify(doc), px: from.x, py: from.y, gx: from.x - rect.left, gy: from.y - rect.top, h: rect.height, x: rect.left, y: rect.top, vx: 0, vy: 0, tilt: 0, size: 1, sizeV: 0, landing: false }
   const mine = drag
+  if (inArchive && (viewing || doc.boards.length > 1)) {
+    const turning = !lent
+    lent = mine
+    renderSidebar()
+    if (turning) turn(false)
+  }
   let last = performance.now()
   const tick = (t) => {
     const dt = Math.min(0.032, (t - last) / 1000) || 0.001
@@ -688,9 +821,13 @@ function lift(id, el, from) {
 
 function advance(d, dt) {
   let tx = d.px - d.gx, ty = d.py - d.gy
-  if (d.landing) { const r = d.el.getBoundingClientRect(); tx = r.left; ty = r.top }
+  if (d.landing) {
+    const r = (d.into && cellsOf(d.into)[d.from] || d.el).getBoundingClientRect()
+    tx = d.into ? r.left + r.width / 2 - d.gx : r.left
+    ty = d.into ? r.top + r.height / 2 - d.gy : r.top
+  }
   const k = d.landing ? 520 : 1500, c = d.landing ? 34 : 62
-  const grow = d.landing ? 1 : 1.035
+  const grow = d.into ? (d.landing ? 0.06 : 0.45) : d.landing ? 1 : 1.035
   for (let i = 0; i < 4; i++) {
     const s = dt / 4
     d.vx += (k * (tx - d.x) - c * d.vx) * s
@@ -705,10 +842,42 @@ function advance(d, dt) {
   d.ghost.style.transformOrigin = `${d.gx}px ${d.gy}px`
   d.ghost.style.transform = `translate(${d.x}px, ${d.y}px) rotate(${calm ? 0 : d.tilt}deg) scale(${d.size - stretch}, ${d.size + stretch})`
   if (!d.landing) return true
-  return Math.hypot(tx - d.x, ty - d.y) > 0.4 || Math.hypot(d.vx, d.vy) > 8 || Math.abs(d.size - 1) > 0.003
+  return Math.hypot(tx - d.x, ty - d.y) > 0.4 || Math.hypot(d.vx, d.vy) > 8 || Math.abs(d.size - grow) > 0.003
 }
 
+function nudge(list, y) {
+  const box = list.getBoundingClientRect()
+  const edge = 44
+  const up = clamp((box.top + edge - y) / edge, 0, 1)
+  const down = clamp((y - box.bottom + edge) / edge, 0, 1)
+  if (up || down) list.scrollTop += (down * down - up * up) * 14
+  return box
+}
+function light(q) {
+  panes.forEach((p, i) => p.classList.toggle('target', i === q))
+  document.querySelectorAll('.axis').forEach((a) => a.classList.toggle('lit', q !== null && (a.dataset.col === String(q % 2) || a.dataset.line === String(q >> 1))))
+}
 function aim(d) {
+  const under = document.elementFromPoint(d.px, d.py)
+  if (under?.closest('#boards')) nudge($('boards'), d.py)
+  const over = under?.closest('.slot')?.dataset.id
+  const into = over && (viewing || over !== doc.open) ? over : null
+  const aside = !!(viewing || under?.closest('.sidebar'))
+  if (into !== d.into) {
+    d.into = into
+    for (const slot of $('boards').children) slot.classList.toggle('into', slot.dataset.id === into)
+  }
+  if (aside && !d.aside) {
+    // The way to the sidebar crosses other boxes, so its place goes back to where it was picked up.
+    d.q = null
+    d.ghost.dataset.q = d.from
+    light(null)
+    const home = lists[d.from]
+    const next = d.next.parentElement === home ? d.next : home.querySelector('.add')
+    if (d.el.parentElement !== home || d.el.nextElementSibling !== next) placeAt(d, home, next)
+  }
+  d.aside = aside
+  if (aside) return
   let q = 0, best = Infinity
   panes.forEach((pane, i) => {
     const r = pane.getBoundingClientRect()
@@ -716,16 +885,11 @@ function aim(d) {
     if (gap < best) { best = gap; q = i }
   })
   const list = lists[q]
-  const box = list.getBoundingClientRect()
-  const edge = 44
-  const up = clamp((box.top + edge - d.py) / edge, 0, 1)
-  const down = clamp((d.py - box.bottom + edge) / edge, 0, 1)
-  if (up || down) list.scrollTop += (down * down - up * up) * 14
+  const box = nudge(list, d.py)
   if (d.q !== q) {
     d.q = q
     d.ghost.dataset.q = q
-    panes.forEach((p, i) => p.classList.toggle('target', i === q))
-    document.querySelectorAll('.axis').forEach((a) => a.classList.toggle('lit', a.dataset.col === String(q % 2) || a.dataset.line === String(q >> 1)))
+    light(q)
   }
   const middle = d.py - d.gy + d.h / 2 - box.top + list.scrollTop
   const others = [...list.querySelectorAll('.item:not(.leaving)')].filter((x) => x !== d.el)
@@ -735,6 +899,9 @@ function aim(d) {
     return middle < top + (x.offsetHeight + d.h) / 2
   }) || list.querySelector('.add')
   if (d.el.parentElement === list && d.el.nextElementSibling === next) return
+  placeAt(d, list, next)
+}
+function placeAt(d, list, next) {
   const before = new Map()
   for (const [id, el] of nodes) before.set(id, { rect: el.getBoundingClientRect(), list: el.parentElement })
   const adds = lists.map((l) => l.querySelector('.add')).map((el) => [el, el.getBoundingClientRect().top])
@@ -754,53 +921,74 @@ function land() {
   d.landing = true
   d.ghost.classList.add('landing')
   document.body.classList.remove('dragging')
-  panes.forEach((p) => p.classList.remove('target'))
-  document.querySelectorAll('.axis').forEach((a) => a.classList.remove('lit'))
-  const byId = new Map(doc.current.items.map((it) => [it.id, it]))
-  byId.get(d.id).q = d.q
-  doc.current.items = lists.flatMap((list) => [...list.querySelectorAll('.item:not(.leaving)')].map((el) => byId.get(el.dataset.id)))
+  light(null)
+  if (d.into) { send(d); return }
+  if (viewing) { setTimeout(() => delete d.el.dataset.dragged, 0); return }
+  const byId = new Map(board().current.items.map((it) => [it.id, it]))
+  byId.get(d.id).q = d.q ?? d.from
+  board().current.items = lists.flatMap((list) => [...list.querySelectorAll('.item:not(.leaving)')].map((el) => byId.get(el.dataset.id)))
   if (JSON.stringify(doc) !== d.snapshot) remember(d.snapshot)
   save()
   render()
   setTimeout(() => delete d.el.dataset.dragged, 0)
   tidySoon(420)
 }
+function send(d) {
+  const to = doc.boards.find((b) => b.id === d.into)
+  const from = matrix()
+  const it = find(d.id)
+  slotOf(to.id).classList.remove('into')
+  remember(d.snapshot)
+  from.items = from.items.filter((x) => x !== it)
+  to.current.items = doneLast([...to.current.items, viewing ? { ...it, done: false } : it])
+  save()
+  render()
+  say(`Moved to ${to.name}`, true)
+}
 function settle(d) {
-  d.el.classList.remove('held')
+  if (d.into) { const cell = cellsOf(d.into)[d.from]; if (cell) move(cell, { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE) }
+  else d.el.classList.remove('held')
+  if (lent === d) setTimeout(() => {
+    if (lent !== d) return
+    lent = null
+    renderSidebar()
+    if (inArchive) turn(true)
+  }, d.into ? 450 : 0)
   d.ghost.animate([{ opacity: 1 }, { opacity: 0 }], 140).onfinish = () => d.ghost.remove()
 }
 
 function archive() {
-  if (!doc.current.items.length || viewing) return
+  if (!board().current.items.length || viewing) return
   close()
   remember()
-  const count = doc.current.items.length
+  const count = board().current.items.length
   const flights = capture()
   grown = null
-  const put = { ...doc.current, archivedAt: Date.now() }
-  doc.archive.unshift(put)
-  doc.current = { id: uid(), startedAt: Date.now(), items: [] }
+  const put = { ...board().current, archivedAt: Date.now() }
+  board().archive.unshift(put)
+  board().current = newMatrix()
   save()
   render({ still: true })
   makeRow()
-  fly(flights, cellsOf(put.id), false)
+  fly(flights, cellsOf(inArchive ? put.id : doc.open), false)
   panes.forEach((pane, i) => pane.animate([{ opacity: 0, transform: 'scale(0.9)' }, { opacity: 1, transform: 'none' }], { duration: BOUNCE.duration, easing: BOUNCE.easing, delay: calm ? 0 : 200 + i * 30, fill: 'backwards' }))
   say(`Archived ${items(count)}`, true)
 }
 function clean() {
-  const done = doc.current.items.filter((it) => it.done)
+  const done = board().current.items.filter((it) => it.done)
   if (!done.length || viewing) return
   close()
-  const put = { id: uid(), startedAt: doc.current.startedAt, archivedAt: Date.now(), items: done }
+  const put = { id: uid(), startedAt: board().current.startedAt, archivedAt: Date.now(), items: done }
   change(() => {
-    doc.archive.unshift(put)
-    doc.current = { ...doc.current, startedAt: put.archivedAt, items: doc.current.items.filter((it) => !it.done) }
+    board().archive.unshift(put)
+    board().current = { ...board().current, startedAt: put.archivedAt, items: board().current.items.filter((it) => !it.done) }
   })
   makeRow()
-  cellsOf(put.id).forEach((cell, q) => { if (done.some((it) => it.q === q)) move(cell, { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE) })
+  cellsOf(inArchive ? put.id : doc.open).forEach((cell, q) => { if (done.some((it) => it.q === q)) move(cell, { transform: 'scale(1.5)' }, { transform: 'none' }, BOUNCE) })
   say(`Archived ${items(done.length)} you checked off`, true)
 }
 function makeRow() {
+  if (!inArchive) return
   $('past').scrollTop = 0
   const rows = [...$('past').children]
   const drop = rows[0].offsetHeight
@@ -842,16 +1030,21 @@ function fly(flights, cells, back) {
 function travel(from, to) {
   if (!from.length) return
   close()
-  const was = doc
+  const was = board()
   const next = JSON.parse(from.pop())
   to.push(JSON.stringify(doc))
-  const unarchived = next.archive.length < was.archive.length && next.current.id === was.archive[0].id
-  const spots = unarchived ? cellsOf(was.archive[0].id).map((c) => c.getBoundingClientRect()) : null
-  const leavingArchive = viewing && !next.archive.some((m) => m.id === viewing)
+  const before = new Map(doc.boards.map((b) => [b.id, JSON.stringify(b)]))
+  const touched = next.boards.filter((b) => JSON.stringify(b) !== before.get(b.id)).map((b) => b.id)
+  if (touched.length) next.open = touched.includes(doc.open) ? doc.open : touched[0]
   doc = next
-  if (leavingArchive || unarchived) viewing = null
+  const now = board()
+  const moved = now.id !== was.id
+  const unarchived = !moved && now.archive.length < was.archive.length && now.current.id === was.archive[0].id
+  const spots = unarchived ? cellsOf(inArchive ? was.archive[0].id : was.id).map((c) => c.getBoundingClientRect()) : null
+  if (moved) inArchive = false
+  if (moved || unarchived || !now.archive.some((m) => m.id === viewing)) viewing = null
   save()
-  render({ still: unarchived })
+  render({ still: moved || unarchived })
   if (unarchived) fly(capture(), spots, true)
   hush()
 }
@@ -861,7 +1054,7 @@ const redo = () => travel(redoStack, undoStack)
 function startSift() {
   if (viewing) return
   close()
-  const queue = [0, 1, 2, 3].flatMap((q) => ordered(doc.current, q)).filter((it) => !it.done)
+  const queue = [0, 1, 2, 3].flatMap((q) => ordered(board().current, q)).filter((it) => !it.done)
   if (!queue.length) return
   sift = { queue, at: 0, removed: [], sides: [], cards: new Map() }
   hush()
@@ -983,12 +1176,12 @@ function closeSift() {
   setTimeout(() => { if (!sift) $('deck').replaceChildren() }, 200)
   tidySoon()
   if (gone.size) {
-    change(() => { doc.current.items = doc.current.items.filter((it) => !gone.has(it.id)) })
+    change(() => { board().current.items = board().current.items.filter((it) => !gone.has(it.id)) })
     say(`Removed ${items(gone.size)}`, true)
   }
 }
 
-addEventListener('pointerdown', (e) => { if (menu && !menu.box.contains(e.target)) closeMenu() }, true)
+addEventListener('pointerdown', (e) => { if (menu && !menu.box.contains(e.target) && !menu.button?.contains(e.target)) closeMenu() }, true)
 addEventListener('wheel', closeMenu, { passive: true })
 addEventListener('resize', closeMenu)
 addEventListener('blur', closeMenu)
@@ -1011,6 +1204,8 @@ addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeSift()
   } else if (e.key === 'Escape') openId ? close() : grown !== null && grow(null)
 })
+$('addBoard').addEventListener('click', addBoard)
+$('back').addEventListener('click', () => visit(doc.open))
 $('archive').addEventListener('click', archive)
 $('clean').addEventListener('click', clean)
 $('prune').addEventListener('click', startSift)
@@ -1025,7 +1220,8 @@ addEventListener('contextmenu', (e) => { if (!e.target.isContentEditable && !e.t
 function start(saved) {
   if (sift) closeSift()
   close()
-  doc = saved || blank()
+  doc = saved ? adopt(saved) : newDoc()
+  inArchive = false
   viewing = null
   grown = null
   undoStack = []
@@ -1064,7 +1260,7 @@ async function update() {
 
 const typing = () => {
   const at = document.activeElement
-  return at.isContentEditable || (at.matches('input') && !!at.value)
+  return at.isContentEditable || at.matches('.name') || (at.matches('input') && !!at.value)
 }
 const COMMANDS = {
   undo: () => pen?.focused() ? pen.undo() : typing() ? document.execCommand('undo') : undo(),

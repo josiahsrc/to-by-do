@@ -241,7 +241,7 @@ function drawArrows(t) {
 }
 
 function drawEnding(t) {
-  const row = frame.contentDocument.querySelector('#past .glyph')
+  const row = frame.contentDocument.querySelector('#boards .glyph')
   const pop = springy(t - 16.95, 9, 15)
   const fall = easeIn(during(t, 18.62, 0.27))
   const squash = thud(t - 17.05, 7, 18) * 0.05

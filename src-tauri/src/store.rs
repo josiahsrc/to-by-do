@@ -61,9 +61,48 @@ pub struct Matrix {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Doc {
+pub struct Board {
+    pub id: String,
+    pub name: String,
     pub current: Matrix,
     pub archive: Vec<Matrix>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "Stored")]
+pub struct Doc {
+    pub open: String,
+    pub boards: Vec<Board>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    Boards {
+        open: String,
+        boards: Vec<Board>,
+    },
+    BeforeBoards {
+        current: Matrix,
+        archive: Vec<Matrix>,
+    },
+}
+
+impl From<Stored> for Doc {
+    fn from(stored: Stored) -> Self {
+        match stored {
+            Stored::Boards { open, boards } => Self { open, boards },
+            Stored::BeforeBoards { current, archive } => Self {
+                open: "first".into(),
+                boards: vec![Board {
+                    id: "first".into(),
+                    name: "My board".into(),
+                    current,
+                    archive,
+                }],
+            },
+        }
+    }
 }
 
 pub struct Files {
@@ -185,21 +224,31 @@ impl Writer {
 mod tests {
     use super::*;
 
+    fn matrix(title: &str) -> Matrix {
+        Matrix {
+            id: "a".into(),
+            started_at: 1.0,
+            archived_at: None,
+            items: vec![Item {
+                id: "b".into(),
+                q: Quadrant::ImportantLater,
+                title: title.into(),
+                notes: "line one\nline two".into(),
+                done: false,
+            }],
+        }
+    }
+
     fn doc(title: &str) -> Doc {
-        Doc {
-            current: Matrix {
-                id: "a".into(),
-                started_at: 1.0,
-                archived_at: None,
-                items: vec![Item {
-                    id: "b".into(),
-                    q: Quadrant::ImportantLater,
-                    title: title.into(),
-                    notes: "line one\nline two".into(),
-                    done: false,
-                }],
-            },
+        let board = |id: &str, title: &str| Board {
+            id: id.into(),
+            name: format!("Board {id}"),
+            current: matrix(title),
             archive: vec![],
+        };
+        Doc {
+            open: "two".into(),
+            boards: vec![board("one", "elsewhere"), board("two", title)],
         }
     }
 
@@ -215,6 +264,18 @@ mod tests {
         let files = Files::new(dir.path()).unwrap();
         files.write(&doc("Émile’s 🍞")).unwrap();
         assert_eq!(files.load().unwrap(), Some(doc("Émile’s 🍞")));
+    }
+
+    #[test]
+    fn lists_saved_before_boards_become_the_first_board() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = serde_json::json!({ "current": matrix("now"), "archive": [matrix("then")] });
+        fs::write(dir.path().join("matrices.json"), old.to_string()).unwrap();
+        let doc = Files::new(dir.path()).unwrap().load().unwrap().unwrap();
+        assert_eq!(doc.boards.len(), 1);
+        assert_eq!(doc.open, doc.boards[0].id);
+        assert_eq!(doc.boards[0].current, matrix("now"));
+        assert_eq!(doc.boards[0].archive, vec![matrix("then")]);
     }
 
     #[test]

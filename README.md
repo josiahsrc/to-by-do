@@ -14,12 +14,13 @@
 
 <p align="center"><sub>Free and open source. The Mac app needs macOS 15 or later. <a href="https://github.com/josiahsrc/to-by-do/releases">Other versions</a></sub></p>
 
-- **Four boxes.** Everything is important or not, due soon or later. Drag to change your mind.
+- **Boards.** Keep separate lists for work, home or anything else. + adds one; its ⋯ menu renames it, deletes it or shows its archive.
+- **Four boxes.** Everything is important or not, due soon or later. Drag to change your mind, or drag an item onto another board to move it there. That works from the archive too.
 - **Notes.** Open any item as a full page with bullets, sublists, checkboxes and pictures. Download saves it as a PDF.
 - **Clean.** Archive everything checked off and keep the rest.
 - **Prune.** One card at a time: ← removes it, → keeps it.
-- **Archive.** Put the whole list in the sidebar and start an empty one.
-- **Delete.** Right-click any item or archived list.
+- **Archive.** Put the whole list in the board's archive and start an empty one.
+- **Delete.** Right-click any item, board or archived list.
 - **Undo.** ⌘Z takes back any of it until you quit.
 
 Your lists stay on your computer. There is no account. When a new version is out, a button appears at the bottom left; click it to update.
